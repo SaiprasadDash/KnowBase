@@ -1,11 +1,16 @@
 
 package com.enterprise.rag.controller;
 
+import com.enterprise.rag.dto.RegisterRequestDTO;
 import com.enterprise.rag.dto.UserResponseDTO;
 import com.enterprise.rag.service.UserService;
 
+import jakarta.validation.Valid;
+
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,22 +23,33 @@ public class UserController {
 
     private final UserService userService;
 
+    // Register a new user
+    @PostMapping("/register")
+    public ResponseEntity<UserResponseDTO> registerUser(
+            @Valid @RequestBody RegisterRequestDTO request) {
+
+        UserResponseDTO response = userService.registerUser(request);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    // Get all users
     @GetMapping
     public List<UserResponseDTO> getAllUsers() {
 
         return userService.getAllUsers();
     }
 
+    // Get user by ID
     @GetMapping("/{id}")
-    public UserResponseDTO getUserById(
-            @PathVariable UUID id) {
+    public UserResponseDTO getUserById(@PathVariable UUID id) {
 
         return userService.getUserById(id);
     }
 
+    // Get user by email
     @GetMapping("/email/{email}")
-    public UserResponseDTO getUserByEmail(
-            @PathVariable String email) {
+    public UserResponseDTO getUserByEmail(@PathVariable String email) {
 
         return userService.getUserByEmail(email);
     }
