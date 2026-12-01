@@ -4,6 +4,7 @@ package com.enterprise.rag.controller;
 import com.enterprise.rag.dto.RegisterRequestDTO;
 import com.enterprise.rag.dto.UserResponseDTO;
 import com.enterprise.rag.service.UserService;
+import com.enterprise.rag.dto.CreateEmployeeRequestDTO;
 
 import jakarta.validation.Valid;
 
@@ -39,6 +40,16 @@ public class UserController {
     @GetMapping
     public List<UserResponseDTO> getAllUsers() {
         return userService.getAllUsers();
+    }
+
+    @PostMapping("/employees")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<UserResponseDTO> createEmployee(
+            @Valid @RequestBody CreateEmployeeRequestDTO request) {
+
+        UserResponseDTO response = userService.createEmployee(request);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     // Get user by ID - ADMIN only

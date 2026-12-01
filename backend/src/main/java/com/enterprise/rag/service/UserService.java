@@ -1,6 +1,7 @@
 
 package com.enterprise.rag.service;
 
+import com.enterprise.rag.dto.CreateEmployeeRequestDTO;
 import com.enterprise.rag.dto.RegisterRequestDTO;
 import com.enterprise.rag.dto.UserResponseDTO;
 
@@ -20,4 +21,6 @@ public interface UserService {
 
     // Get user by email
     UserResponseDTO getUserByEmail(String email);
+
+    UserResponseDTO createEmployee(CreateEmployeeRequestDTO request);
 }

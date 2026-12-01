@@ -10,6 +10,7 @@ import com.enterprise.rag.repository.RoleRepository;
 import com.enterprise.rag.repository.TenantRepository;
 import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.exception.ResourceNotFoundException;
+import com.enterprise.rag.dto.CreateEmployeeRequestDTO;
 
 import lombok.RequiredArgsConstructor;
 
@@ -30,20 +31,28 @@ public class UserServiceImpl implements UserService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
 
-    // Register a new user
     @Override
     @Transactional
     public UserResponseDTO registerUser(RegisterRequestDTO request) {
 
+        // Check whether email is already registered
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("Email is already registered");
         }
 
+        // Prevent duplicate company registration
+        if (tenantRepository.existsByName(request.getCompanyName())) {
+            throw new IllegalArgumentException(
+                    "Company is already registered. Contact your company administrator.");
+        }
+
+        // Create a new tenant
         Tenant tenant = new Tenant();
         tenant.setName(request.getCompanyName());
 
         Tenant savedTenant = tenantRepository.save(tenant);
 
+        // First user of a new tenant becomes ADMIN
         Role adminRole = roleRepository.findByName("ADMIN")
                 .orElseThrow(() -> new IllegalStateException("ADMIN role not found"));
 
@@ -52,7 +61,8 @@ public class UserServiceImpl implements UserService {
         user.setTenantId(savedTenant.getId());
         user.setFullName(request.getFullName());
         user.setEmail(request.getEmail());
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setPasswordHash(
+                passwordEncoder.encode(request.getPassword()));
         user.setActive(true);
 
         user.getRoles().add(adminRole);
@@ -103,6 +113,41 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new RuntimeException("Authenticated user not found"));
 
         return currentUser.getTenantId();
+    }
+
+    @Override
+    @Transactional
+    public UserResponseDTO createEmployee(CreateEmployeeRequestDTO request) {
+
+        // Check whether email is already registered
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException(
+                    "Email is already registered");
+        }
+
+        // Get the tenant of the currently authenticated admin
+        UUID tenantId = getCurrentTenantId();
+
+        // Fetch EMPLOYEE role
+        Role employeeRole = roleRepository.findByName("EMPLOYEE")
+                .orElseThrow(() -> new IllegalStateException("EMPLOYEE role not found"));
+
+        // Create employee
+        User employee = new User();
+
+        employee.setTenantId(tenantId);
+        employee.setFullName(request.getFullName());
+        employee.setEmail(request.getEmail());
+        employee.setPasswordHash(
+                passwordEncoder.encode(request.getPassword()));
+        employee.setActive(true);
+
+        // Assign EMPLOYEE role
+        employee.getRoles().add(employeeRole);
+
+        User savedEmployee = userRepository.saveAndFlush(employee);
+
+        return mapToResponse(savedEmployee);
     }
 
     // Convert User entity to response DTO
