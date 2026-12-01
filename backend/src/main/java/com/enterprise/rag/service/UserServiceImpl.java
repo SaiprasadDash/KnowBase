@@ -9,6 +9,7 @@ import com.enterprise.rag.entity.User;
 import com.enterprise.rag.repository.RoleRepository;
 import com.enterprise.rag.repository.TenantRepository;
 import com.enterprise.rag.repository.UserRepository;
+import com.enterprise.rag.exception.ResourceNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -74,22 +75,20 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserResponseDTO getUserById(UUID id) {
-
         UUID tenantId = getCurrentTenantId();
 
         User user = userRepository.findByIdAndTenantId(id, tenantId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         return mapToResponse(user);
     }
 
     @Override
     public UserResponseDTO getUserByEmail(String email) {
-
         UUID tenantId = getCurrentTenantId();
 
         User user = userRepository.findByEmailAndTenantId(email, tenantId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         return mapToResponse(user);
     }

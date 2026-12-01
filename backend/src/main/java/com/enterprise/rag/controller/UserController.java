@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -33,24 +34,24 @@ public class UserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    // Get all users
+    // Get all users - ADMIN only
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping
     public List<UserResponseDTO> getAllUsers() {
-
         return userService.getAllUsers();
     }
 
-    // Get user by ID
+    // Get user by ID - ADMIN only
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{id}")
     public UserResponseDTO getUserById(@PathVariable UUID id) {
-
         return userService.getUserById(id);
     }
 
-    // Get user by email
+    // Get user by email - ADMIN only
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/email/{email}")
     public UserResponseDTO getUserByEmail(@PathVariable String email) {
-
         return userService.getUserByEmail(email);
     }
 }
