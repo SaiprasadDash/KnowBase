@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.UUID;
@@ -60,34 +61,49 @@ public class UserServiceImpl implements UserService {
         return mapToResponse(savedUser);
     }
 
-    // Get all users
     @Override
     public List<UserResponseDTO> getAllUsers() {
 
-        return userRepository.findAll()
+        UUID tenantId = getCurrentTenantId();
+
+        return userRepository.findAllByTenantId(tenantId)
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
-    // Get user by ID
     @Override
     public UserResponseDTO getUserById(UUID id) {
 
-        User user = userRepository.findById(id)
+        UUID tenantId = getCurrentTenantId();
+
+        User user = userRepository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         return mapToResponse(user);
     }
 
-    // Get user by email
     @Override
     public UserResponseDTO getUserByEmail(String email) {
 
-        User user = userRepository.findByEmail(email)
+        UUID tenantId = getCurrentTenantId();
+
+        User user = userRepository.findByEmailAndTenantId(email, tenantId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         return mapToResponse(user);
+    }
+
+    private UUID getCurrentTenantId() {
+
+        String email = SecurityContextHolder.getContext()
+                .getAuthentication()
+                .getName();
+
+        User currentUser = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Authenticated user not found"));
+
+        return currentUser.getTenantId();
     }
 
     // Convert User entity to response DTO

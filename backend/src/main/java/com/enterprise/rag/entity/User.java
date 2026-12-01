@@ -41,12 +41,6 @@ public class User {
 
     private Boolean active;
 
-    // @Column(name = "created_at")
-    // private OffsetDateTime createdAt;
-
-    // @Column(name = "updated_at")
-    // private OffsetDateTime updatedAt;
-
     @org.hibernate.annotations.Generated(event = org.hibernate.generator.EventType.INSERT)
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
