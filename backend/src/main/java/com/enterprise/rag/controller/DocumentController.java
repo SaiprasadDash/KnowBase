@@ -4,6 +4,7 @@ package com.enterprise.rag.controller;
 import com.enterprise.rag.dto.ApiResponseDTO;
 import com.enterprise.rag.dto.DocumentDeleteResponseDTO;
 import com.enterprise.rag.dto.DocumentResponseDTO;
+import com.enterprise.rag.dto.DocumentVersionResponseDTO;
 import com.enterprise.rag.service.DocumentService;
 
 import lombok.RequiredArgsConstructor;
@@ -85,5 +86,17 @@ public class DocumentController {
                 ApiResponseDTO.success(
                         "Document deleted successfully",
                         response));
+    }
+
+    @GetMapping("/{documentId}/versions")
+    public ResponseEntity<ApiResponseDTO<List<DocumentVersionResponseDTO>>> getDocumentVersions(
+            @PathVariable UUID documentId) {
+
+        List<DocumentVersionResponseDTO> versions = documentService.getDocumentVersions(documentId);
+
+        return ResponseEntity.ok(
+                ApiResponseDTO.success(
+                        "Document versions retrieved successfully",
+                        versions));
     }
 }

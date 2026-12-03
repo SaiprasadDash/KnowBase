@@ -1,4 +1,3 @@
-
 package com.enterprise.rag.repository;
 
 import com.enterprise.rag.entity.Document;
@@ -10,8 +9,12 @@ import java.util.UUID;
 
 public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
-    List<Document> findAllByTenantId(UUID tenantId);
+    List<Document> findAllByTenantIdAndStatusNot(
+            UUID tenantId, String status);
 
-    Optional<Document> findByIdAndTenantId(UUID id, UUID tenantId);
+    Optional<Document> findByIdAndTenantIdAndStatusNot(
+            UUID id, UUID tenantId, String status);
 
+    Optional<Document> findByIdAndTenantId(
+            UUID id, UUID tenantId);
 }

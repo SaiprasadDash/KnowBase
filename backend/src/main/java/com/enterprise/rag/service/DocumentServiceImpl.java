@@ -9,15 +9,21 @@ import com.enterprise.rag.exception.ResourceConflictException;
 import com.enterprise.rag.exception.ResourceNotFoundException;
 import com.enterprise.rag.repository.DocumentRepository;
 import com.enterprise.rag.repository.UserRepository;
+import com.enterprise.rag.dto.DocumentVersionResponseDTO;
+import com.enterprise.rag.entity.DocumentVersion;
+import com.enterprise.rag.repository.DocumentVersionRepository;
 
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+
+import org.apache.tika.Tika;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -33,6 +39,9 @@ public class DocumentServiceImpl implements DocumentService {
 
     private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
+    private final DocumentVersionRepository documentVersionRepository;
+
+    private static final Tika tika = new Tika();
 
     @Value("${app.document.storage-path}")
     private String storagePath;
@@ -40,6 +49,7 @@ public class DocumentServiceImpl implements DocumentService {
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("pdf", "docx", "txt");
 
     @Override
+    @Transactional
     public DocumentResponseDTO uploadDocument(MultipartFile file) {
 
         if (file == null || file.isEmpty()) {
@@ -63,6 +73,27 @@ public class DocumentServiceImpl implements DocumentService {
         if (!ALLOWED_EXTENSIONS.contains(extension)) {
             throw new IllegalArgumentException(
                     "Only PDF, DOCX and TXT files are allowed");
+        }
+
+        String detectedType;
+
+        try {
+            detectedType = tika.detect(file.getInputStream());
+        } catch (IOException exception) {
+            throw new IllegalArgumentException(
+                    "Unable to detect file type");
+        }
+
+        String expectedType = switch (extension) {
+            case "pdf" -> "application/pdf";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "txt" -> "text/plain";
+            default -> throw new IllegalArgumentException("Unsupported file type");
+        };
+
+        if (!expectedType.equals(detectedType)) {
+            throw new IllegalArgumentException(
+                    "File extension does not match the actual file content");
         }
 
         User currentUser = getCurrentUser();
@@ -95,7 +126,19 @@ public class DocumentServiceImpl implements DocumentService {
             document.setStatus("PENDING");
             document.setUploadedBy(currentUser.getId());
 
+            // Save the main document
             Document savedDocument = documentRepository.save(document);
+
+            // Create the first version
+            DocumentVersion version = new DocumentVersion();
+
+            version.setDocumentId(savedDocument.getId());
+            version.setVersionNumber(1);
+            version.setStoragePath(destination.toString());
+            version.setProcessingStatus("PENDING");
+
+            // Save version history
+            documentVersionRepository.save(version);
 
             return mapToResponse(savedDocument);
 
@@ -112,7 +155,8 @@ public class DocumentServiceImpl implements DocumentService {
 
         UUID tenantId = getCurrentUser().getTenantId();
 
-        return documentRepository.findAllByTenantId(tenantId)
+        return documentRepository
+                .findAllByTenantIdAndStatusNot(tenantId, "DELETED")
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
@@ -124,7 +168,7 @@ public class DocumentServiceImpl implements DocumentService {
         UUID tenantId = getCurrentUser().getTenantId();
 
         Document document = documentRepository
-                .findByIdAndTenantId(id, tenantId)
+                .findByIdAndTenantIdAndStatusNot(id, tenantId, "DELETED")
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
 
         return mapToResponse(document);
@@ -136,20 +180,22 @@ public class DocumentServiceImpl implements DocumentService {
         UUID tenantId = getCurrentUser().getTenantId();
 
         Document document = documentRepository
-                .findByIdAndTenantId(id, tenantId)
+                .findByIdAndTenantIdAndStatusNot(id, tenantId, "DELETED")
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
 
         try {
             Path filePath = Path.of(document.getStoragePath());
 
             if (!Files.exists(filePath)) {
-                throw new ResourceNotFoundException("Document file not found in storage");
+                throw new ResourceNotFoundException(
+                        "Document file not found in storage");
             }
 
             return Files.readAllBytes(filePath);
 
         } catch (IOException exception) {
-            throw new RuntimeException("Unable to download document", exception);
+            throw new RuntimeException(
+                    "Unable to download document", exception);
         }
     }
 
@@ -183,6 +229,33 @@ public class DocumentServiceImpl implements DocumentService {
                 deletedDocument.getFileName(),
                 deletedDocument.getStatus(),
                 deletedDocument.getUpdatedAt());
+    }
+
+    @Override
+    public List<DocumentVersionResponseDTO> getDocumentVersions(UUID documentId) {
+
+        UUID tenantId = getCurrentUser().getTenantId();
+
+        // Verify that the document belongs to the current tenant
+        documentRepository
+                .findByIdAndTenantIdAndStatusNot(
+                        documentId, tenantId, "DELETED")
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
+
+        // Retrieve all versions, newest first
+        return documentVersionRepository
+                .findAllByDocumentIdOrderByVersionNumberDesc(documentId)
+                .stream()
+                .map(version -> new DocumentVersionResponseDTO(
+                        version.getId(),
+                        version.getDocumentId(),
+                        version.getVersionNumber(),
+                        version.getContentHash(),
+                        version.getPageCount(),
+                        version.getProcessingStatus(),
+                        version.getErrorMessage(),
+                        version.getCreatedAt()))
+                .toList();
     }
 
     private User getCurrentUser() {
