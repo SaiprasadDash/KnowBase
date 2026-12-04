@@ -1,11 +1,17 @@
+from fastapi import FastAPI, Depends
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from fastapi import FastAPI
+from app.api.routes.processing import router as processing_router
+from app.core.database import get_db
 
 app = FastAPI(
     title="KnowBase AI Backend",
     description="AI and document processing services for KnowBase Enterprise RAG",
     version="1.0.0"
 )
+
+app.include_router(processing_router)
 
 
 @app.get("/")
@@ -18,6 +24,13 @@ def root():
 
 @app.get("/health")
 def health_check():
+    return {"status": "UP"}
+
+
+@app.get("/health/database")
+def database_health(db: Session = Depends(get_db)):
+    db.execute(text("SELECT 1"))
     return {
-        "status": "UP"
+        "database": "enterprise_rag",
+        "status": "connected"
     }
