@@ -9,14 +9,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface DocumentVersionRepository
-        extends JpaRepository<DocumentVersion, UUID> {
+                extends JpaRepository<DocumentVersion, UUID> {
 
-    List<DocumentVersion> findAllByDocumentIdOrderByVersionNumberDesc(
-            UUID documentId);
+        List<DocumentVersion> findAllByDocumentIdOrderByVersionNumberDesc(
+                        UUID documentId);
 
-    Optional<DocumentVersion> findByDocumentIdAndVersionNumber(
-            UUID documentId, Integer versionNumber);
+        Optional<DocumentVersion> findByDocumentIdAndVersionNumber(
+                        UUID documentId, Integer versionNumber);
 
-    Optional<DocumentVersion> findTopByDocumentIdOrderByVersionNumberDesc(
-            UUID documentId);
+        Optional<DocumentVersion> findTopByDocumentIdOrderByVersionNumberDesc(
+                        UUID documentId);
 }

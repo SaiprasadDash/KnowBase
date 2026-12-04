@@ -22,4 +22,8 @@ public interface DocumentService {
     DocumentDeleteResponseDTO deleteDocument(UUID id);
 
     List<DocumentVersionResponseDTO> getDocumentVersions(UUID documentId);
+
+    DocumentVersionResponseDTO uploadNewVersion(UUID documentId, MultipartFile file);
+
+    byte[] downloadDocumentVersion(UUID documentId, Integer versionNumber);
 }

@@ -39,6 +39,12 @@ public class DocumentVersion {
     @Column(name = "storage_path", columnDefinition = "text")
     private String storagePath;
 
+    @Column(name = "file_name", length = 255)
+    private String fileName;
+
+    @Column(name = "file_type", length = 50)
+    private String fileType;
+
     @Column(name = "created_at")
     private OffsetDateTime createdAt;
 

@@ -136,6 +136,8 @@ public class DocumentServiceImpl implements DocumentService {
             version.setVersionNumber(1);
             version.setStoragePath(destination.toString());
             version.setProcessingStatus("PENDING");
+            version.setFileName(fileName);
+            version.setFileType(extension);
 
             // Save version history
             documentVersionRepository.save(version);
@@ -254,8 +256,134 @@ public class DocumentServiceImpl implements DocumentService {
                         version.getPageCount(),
                         version.getProcessingStatus(),
                         version.getErrorMessage(),
+                        version.getFileName(),
+                        version.getFileType(),
                         version.getCreatedAt()))
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public DocumentVersionResponseDTO uploadNewVersion(
+            UUID documentId, MultipartFile file) {
+
+        // 1. Validate the uploaded file
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("File cannot be empty");
+        }
+
+        String originalFileName = file.getOriginalFilename();
+
+        if (originalFileName == null || originalFileName.isBlank()) {
+            throw new IllegalArgumentException("Invalid file name");
+        }
+
+        String fileName = originalFileName.replace("\\", "/");
+        fileName = fileName.substring(fileName.lastIndexOf("/") + 1);
+
+        int dotIndex = fileName.lastIndexOf(".");
+
+        if (dotIndex <= 0 || dotIndex == fileName.length() - 1) {
+            throw new IllegalArgumentException("Invalid file extension");
+        }
+
+        String extension = fileName.substring(dotIndex + 1).toLowerCase();
+
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
+            throw new IllegalArgumentException(
+                    "Only PDF, DOCX and TXT files are allowed");
+        }
+
+        // 2. Verify actual file type
+        String detectedType;
+
+        try {
+            detectedType = tika.detect(file.getInputStream());
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("Unable to detect file type");
+        }
+
+        String expectedType = switch (extension) {
+            case "pdf" -> "application/pdf";
+            case "docx" ->
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "txt" -> "text/plain";
+            default -> throw new IllegalArgumentException("Unsupported file type");
+        };
+
+        if (!expectedType.equals(detectedType)) {
+            throw new IllegalArgumentException(
+                    "File extension does not match the actual file content");
+        }
+
+        // 3. Verify document belongs to the current tenant
+        User currentUser = getCurrentUser();
+        UUID tenantId = currentUser.getTenantId();
+
+        Document document = documentRepository
+                .findByIdAndTenantIdAndStatusNot(
+                        documentId, tenantId, "DELETED")
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
+
+        // 4. Calculate the next version number
+        int nextVersion = documentVersionRepository
+                .findTopByDocumentIdOrderByVersionNumberDesc(documentId)
+                .map(version -> version.getVersionNumber() + 1)
+                .orElse(1);
+
+        // 5. Store the new file separately
+        String storedFileName = UUID.randomUUID() + "." + extension;
+
+        Path tenantDirectory = Path.of(storagePath)
+                .resolve(tenantId.toString());
+
+        Path destination = tenantDirectory.resolve(storedFileName);
+
+        try {
+            Files.createDirectories(tenantDirectory);
+
+            Files.copy(
+                    file.getInputStream(),
+                    destination,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            // 6. Create version history
+            DocumentVersion version = new DocumentVersion();
+
+            version.setDocumentId(document.getId());
+            version.setVersionNumber(nextVersion);
+            version.setStoragePath(destination.toString());
+            version.setProcessingStatus("PENDING");
+            version.setFileName(fileName);
+            version.setFileType(extension);
+
+            DocumentVersion savedVersion = documentVersionRepository.save(version);
+
+            // 7. Update the main document to point to the latest file
+            document.setStoragePath(destination.toString());
+            document.setFileName(fileName);
+            document.setFileType(extension);
+            document.setStatus("PENDING");
+
+            documentRepository.save(document);
+
+            // 8. Return version details
+            return new DocumentVersionResponseDTO(
+                    savedVersion.getId(),
+                    savedVersion.getDocumentId(),
+                    savedVersion.getVersionNumber(),
+                    savedVersion.getContentHash(),
+                    savedVersion.getPageCount(),
+                    savedVersion.getProcessingStatus(),
+                    savedVersion.getErrorMessage(),
+                    savedVersion.getFileName(),
+                    savedVersion.getFileType(),
+                    savedVersion.getCreatedAt());
+
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Unable to store new document version", exception);
+        }
     }
 
     private User getCurrentUser() {
@@ -270,6 +398,39 @@ public class DocumentServiceImpl implements DocumentService {
 
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
+    @Override
+    public byte[] downloadDocumentVersion(UUID documentId, Integer versionNumber) {
+
+        // 1. Get authenticated user's tenant
+        UUID tenantId = getCurrentUser().getTenantId();
+
+        // 2. Verify document belongs to the tenant and is not deleted
+        documentRepository
+                .findByIdAndTenantIdAndStatusNot(documentId, tenantId, "DELETED")
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
+
+        // 3. Find the requested version
+        DocumentVersion version = documentVersionRepository
+                .findByDocumentIdAndVersionNumber(documentId, versionNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Document version not found"));
+
+        // 4. Read the requested version's file
+        try {
+            Path filePath = Path.of(version.getStoragePath());
+
+            if (!Files.exists(filePath)) {
+                throw new ResourceNotFoundException(
+                        "Document version file not found in storage");
+            }
+
+            return Files.readAllBytes(filePath);
+
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Unable to download document version", exception);
+        }
     }
 
     private DocumentResponseDTO mapToResponse(Document document) {
