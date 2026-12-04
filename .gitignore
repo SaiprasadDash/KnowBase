@@ -1,53 +1,106 @@
-<<<<<<< HEAD
 
+# ==========================================
 # Java / Spring Boot
+# ==========================================
 **/target/
 *.class
 *.jar
+*.war
 
-# Python
+# Local Spring configuration
+backend/src/main/resources/application.properties
+**/application-local.properties
+**/application-secret.properties
+
+
+# ==========================================
+# Python / FastAPI
+# ==========================================
 **/__pycache__/
 **/.venv/
 **/venv/
 *.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Node / React
+
+# ==========================================
+# Node.js / React
+# ==========================================
 **/node_modules/
 **/dist/
+**/.next/
+**/.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 
-# IDE
-.idea/
-.vscode/
-*.iml
 
-# Environment and secrets
+# ==========================================
+# Environment Variables / Secrets
+# ==========================================
 .env
 .env.*
-!.env.example
-**/application-local.properties
-**/application-secret.properties
+*.env
 
-# Database backups and dumps
+# Allow example environment files
+!.env.example
+!example.env
+!**/example.env
+
+
+# ==========================================
+# Uploaded Documents / Local Storage
+# ==========================================
+/storage/*
+!/storage/.gitkeep
+
+# Ignore generated document files
+**/documents/
+**/uploads/
+
+
+# ==========================================
+# Database Backups / Dumps
+# ==========================================
 *.backup
 *.dump
+*.sql.gz
 
-# Logs
-*.log
-
-
-# Local database configuration
-backend/src/main/resources/application.properties
-
-# PostgreSQL files
+# Local database exports
 enterprise_rag.sql
 enterprise_rag.backup
 
-# pgvector source
+
+# ==========================================
+# PostgreSQL / Extensions
+# ==========================================
 pgvector/
-=======
-.env
-.venv/
-__pycache__/
-node_modules/
-.next/
->>>>>>> origin/main
+
+
+# ==========================================
+# Logs
+# ==========================================
+*.log
+logs/
+
+
+# ==========================================
+# IDE / Editor
+# ==========================================
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+
+# ==========================================
+# Temporary Files
+# ==========================================
+*.tmp
+*.temp
+*.swp
+*.bak
