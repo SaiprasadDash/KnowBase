@@ -1,20 +1,34 @@
 def chunk_text(
-    text: str,
+    pages: list,
     chunk_size: int = 1000,
     overlap: int = 150,
 ):
+    if chunk_size <= 0:
+        raise ValueError("Chunk size must be greater than zero")
+
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError("Overlap must be smaller than chunk size")
+
     chunks = []
 
-    start = 0
+    for page in pages:
 
-    while start < len(text):
+        text = page["content"]
+        page_number = page["page_number"]
 
-        end = start + chunk_size
+        start = 0
 
-        chunk = text[start:end]
+        while start < len(text):
 
-        chunks.append(chunk)
+            end = start + chunk_size
 
-        start += chunk_size - overlap
+            chunk = text[start:end]
+
+            chunks.append({
+                "content": chunk,
+                "page_number": page_number
+            })
+
+            start += chunk_size - overlap
 
     return chunks
