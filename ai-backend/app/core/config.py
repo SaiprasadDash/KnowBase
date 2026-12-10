@@ -1,4 +1,6 @@
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +10,8 @@ class Settings(BaseSettings):
     DB_NAME: str
     DB_USER: str
     DB_PASSWORD: str
+
+    DOCUMENT_STORAGE_PATH: Path = Path("../storage/documents").resolve()
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -1,5 +1,6 @@
+
 from app.services.extraction.pdf_extractor import extract_pdf_text
-from app.services.cleaning.text_cleaner import clean_text
+from app.services.cleaning.text_cleaner import clean_text, clean_table
 from app.services.chunking.text_chunker import chunk_text
 from app.repositories.document_repository import save_document_chunks
 from sqlalchemy.orm import Session
@@ -7,43 +8,70 @@ from uuid import UUID
 
 
 def prepare_document(file_path: str):
-    # Step 1: Extract text from PDF pages
+    # Step 1: Extract text and tables
     pages = extract_pdf_text(file_path)
 
-    # Step 2: Clean each page
     cleaned_pages = []
 
+    # Step 2: Clean text and tables separately
     for page in pages:
+
+        cleaned_tables = []
+
+        for table in page["tables"]:
+            cleaned_tables.append(clean_table(table))
+
         cleaned_pages.append({
             "page_number": page["page_number"],
-            "content": clean_text(page["content"])
+            "content": clean_text(page["content"]),
+            "tables": cleaned_tables
         })
 
-    # Step 3: Split cleaned pages into chunks
-    chunks = chunk_text(cleaned_pages)
-
+    # Step 3: Return structured page data
     return {
         "page_count": len(pages),
-        "chunks": chunks
+        "pages": cleaned_pages
     }
+
 
 def process_and_save_document(
     db: Session,
     version_id: UUID,
     file_path: str,
 ):
-    # Step 1: Extract, clean and chunk the document
+    # Step 1: Extract and clean document
     result = prepare_document(file_path)
 
-    # Step 2: Save chunks in PostgreSQL
+    # Step 2: Combine page text and tables for chunking
+    chunk_pages = []
+
+    for page in result["pages"]:
+
+        table_text = ""
+
+        for table_index, table in enumerate(page["tables"], start=1):
+
+            table_text += f"\n[Table {table_index}]\n"
+
+            for row in table:
+                table_text += " | ".join(row) + "\n"
+
+        chunk_pages.append({
+            "page_number": page["page_number"],
+            "content": page["content"] + "\n" + table_text
+        })
+
+    # Step 3: Generate chunks
+    chunks = chunk_text(chunk_pages)
+
+    # Step 4: Save chunks
     save_document_chunks(
         db=db,
         version_id=version_id,
-        chunks=result["chunks"],
+        chunks=chunks,
     )
 
     return {
         "page_count": result["page_count"],
-        "total_chunks": len(result["chunks"]),
+        "total_chunks": len(chunks),
     }
-

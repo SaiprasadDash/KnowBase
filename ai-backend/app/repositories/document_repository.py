@@ -26,23 +26,46 @@ def update_processing_status(
 
     return True
 
+
+def delete_document_chunks_without_commit(
+    db: Session,
+    version_id: UUID,
+):
+    statement = delete(DocumentChunk).where(
+        DocumentChunk.document_version_id == version_id
+    )
+
+    db.execute(statement)
+
+
 def save_document_chunks(
     db: Session,
     version_id: UUID,
     chunks: list,
 ):
-    for index, chunk in enumerate(chunks):
-        document_chunk = DocumentChunk(
-            document_version_id=version_id,
-            chunk_index=index,
-            content=chunk["content"],
-            page_number=chunk["page_number"],
-            metadata_=chunk.get("metadata"),
-        )
+    try:
+        # Delete existing chunks for this document version.
+        delete_document_chunks_without_commit(db, version_id)
 
-        db.add(document_chunk)
+        # Insert the newly generated chunks.
+        for index, chunk in enumerate(chunks):
+            document_chunk = DocumentChunk(
+                document_version_id=version_id,
+                chunk_index=index,
+                content=chunk["content"],
+                page_number=chunk["page_number"],
+                metadata_=chunk.get("metadata"),
+            )
 
-    db.commit()
+            db.add(document_chunk)
+
+        # Commit deletion and insertion together.
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
 
 def delete_document_chunks(
     db: Session,

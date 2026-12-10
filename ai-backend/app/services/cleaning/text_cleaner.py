@@ -1,15 +1,34 @@
+
 import re
 
 
 def clean_text(text: str) -> str:
+    if not text:
+        return ""
 
-    # Replace multiple spaces and tabs with a single space
+    # Normalize multiple spaces and tabs
     text = re.sub(r"[ \t]+", " ", text)
 
     # Remove unnecessary blank lines
     text = re.sub(r"\n\s*\n+", "\n", text)
 
-    # Remove spaces at the beginning and end
-    text = text.strip()
+    return text.strip()
 
-    return text
+
+def clean_table(table: list) -> list:
+    cleaned_table = []
+
+    for row in table:
+        cleaned_row = []
+
+        for cell in row:
+            if cell is None:
+                cleaned_cell = ""
+            else:
+                cleaned_cell = clean_text(str(cell))
+
+            cleaned_row.append(cleaned_cell)
+
+        cleaned_table.append(cleaned_row)
+
+    return cleaned_table
