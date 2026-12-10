@@ -19,13 +19,35 @@ def update_processing_status(
     if version is None:
         return False
 
-    document = db.get(Document, version.document_id)
-
     version.processing_status = status
     version.error_message = error_message
 
-    if document is not None:
-        document.status = status
+    # Find the latest version of this document.
+    latest_version = (
+        db.query(DocumentVersion)
+        .filter(DocumentVersion.document_id == version.document_id)
+        .order_by(DocumentVersion.version_number.desc())
+        .first()
+    )
+
+    # Update the parent document only for its latest version.
+    print(f"DEBUG: Latest version ID: {latest_version.id if latest_version else None}")
+    print(f"DEBUG: Current version ID: {version.id}")
+
+    if latest_version and latest_version.id == version.id:
+        document = db.get(Document, version.document_id)
+
+        if document is not None:
+            print(f"DEBUG: Parent status before update: {document.status}")
+
+            if document.status != "DELETED":
+                document.status = status
+
+            print(f"DEBUG: Parent status after update: {document.status}")
+        else:
+            print("DEBUG: Parent document not found")
+    else:
+        print("DEBUG: Current version is not the latest version")
 
     db.commit()
     db.refresh(version)
