@@ -4,7 +4,8 @@ from uuid import UUID
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from app.models import DocumentVersion, DocumentChunk
+from app.models import Document, DocumentVersion, DocumentChunk
+
 
 
 def update_processing_status(
@@ -18,13 +19,19 @@ def update_processing_status(
     if version is None:
         return False
 
+    document = db.get(Document, version.document_id)
+
     version.processing_status = status
     version.error_message = error_message
+
+    if document is not None:
+        document.status = status
 
     db.commit()
     db.refresh(version)
 
     return True
+
 
 
 def delete_document_chunks_without_commit(

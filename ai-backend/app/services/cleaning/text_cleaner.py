@@ -25,7 +25,9 @@ def clean_table(table: list) -> list:
             if cell is None:
                 cleaned_cell = ""
             else:
-                cleaned_cell = clean_text(str(cell))
+                cleaned_cell = clean_text(
+                    str(cell).replace("\n", " ").replace("\r", " ")
+                )
 
             cleaned_row.append(cleaned_cell)
 

@@ -20,6 +20,7 @@ def _chunk_plain_text(text: str, chunk_size: int, overlap: int):
     return chunks
 
 
+
 def _chunk_table(table_text: str, chunk_size: int):
     lines = [
         line.strip()
@@ -33,6 +34,14 @@ def _chunk_table(table_text: str, chunk_size: int):
     header = lines[0]
     rows = lines[1:]
 
+    # Reserve space for the header and newline.
+    available_size = chunk_size - len(header) - 1
+
+    if available_size <= 0:
+        raise ValueError(
+            "Table header is too large for the configured chunk size"
+        )
+
     chunks = []
     current_chunk = header
 
@@ -44,16 +53,14 @@ def _chunk_table(table_text: str, chunk_size: int):
             current_chunk = candidate
 
         else:
-            chunks.append(current_chunk)
+            if current_chunk != header:
+                chunks.append(current_chunk)
 
-            # Repeat the table header in the next chunk
-            current_chunk = header + "\n" + row
-
-            # Handle a single row larger than chunk_size
-            if len(current_chunk) > chunk_size:
+            # Split oversized rows while preserving the table header.
+            if len(row) > available_size:
                 row_chunks = _chunk_plain_text(
                     row,
-                    chunk_size - len(header) - 1,
+                    available_size,
                     0
                 )
 
@@ -62,10 +69,14 @@ def _chunk_table(table_text: str, chunk_size: int):
 
                 current_chunk = header
 
+            else:
+                current_chunk = header + "\n" + row
+
     if current_chunk != header:
         chunks.append(current_chunk)
 
     return chunks
+
 
 
 def chunk_text(
