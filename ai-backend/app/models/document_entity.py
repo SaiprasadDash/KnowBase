@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Column, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Column, DateTime, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.core.database import Base
@@ -13,13 +13,11 @@ class Document(Base):
 
     tenant_id = Column(
         UUID(as_uuid=True),
-        ForeignKey("tenants.id"),
         nullable=False,
     )
 
     connector_id = Column(
         UUID(as_uuid=True),
-        ForeignKey("connectors.id"),
         nullable=True,
     )
 
@@ -31,7 +29,6 @@ class Document(Base):
 
     uploaded_by = Column(
         UUID(as_uuid=True),
-        ForeignKey("users.id"),
         nullable=True,
     )
 
