@@ -6,6 +6,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+import hashlib
+
 from app.models import (
     Document,
     DocumentVersion,
@@ -174,3 +176,81 @@ def delete_document_chunks(
 
     db.execute(statement)
     db.commit()
+
+
+def find_completed_version_by_hash(
+    db: Session,
+    tenant_id: UUID,
+    content_hash: str,
+):
+    """
+    Find an already completed document version with identical file content
+    belonging to the same tenant.
+    """
+    statement = (
+        select(DocumentVersion)
+        .join(
+            Document,
+            DocumentVersion.document_id == Document.id,
+        )
+        .where(
+            Document.tenant_id == tenant_id,
+            DocumentVersion.content_hash == content_hash,
+            DocumentVersion.processing_status == "COMPLETED",
+        )
+        .order_by(DocumentVersion.created_at.desc())
+    )
+
+    return db.execute(statement).scalars().first()
+
+
+def reuse_document_version_chunks(
+    db: Session,
+    source_version_id: UUID,
+    target_version_id: UUID,
+):
+    """
+    Reuse existing chunk contents by copying their mappings
+    from the source version to the target version.
+    """
+    source_mappings = db.execute(
+        select(DocumentVersionChunk)
+        .where(
+            DocumentVersionChunk.document_version_id == source_version_id
+        )
+        .order_by(DocumentVersionChunk.chunk_index)
+    ).scalars().all()
+
+    if not source_mappings:
+        raise ValueError("Source version has no chunk mappings")
+
+    # Remove any existing mappings for the target version.
+    delete_document_chunks_without_commit(db, target_version_id)
+
+    for mapping in source_mappings:
+        new_mapping = DocumentVersionChunk(
+            document_version_id=target_version_id,
+            chunk_content_id=mapping.chunk_content_id,
+            chunk_index=mapping.chunk_index,
+            page_number=mapping.page_number,
+            metadata_=mapping.metadata_,
+        )
+
+        db.add(new_mapping)
+
+    return len(source_mappings)
+
+
+
+def calculate_file_hash(file_path: str) -> str:
+    """
+    Calculate SHA-256 hash of the complete file.
+    Reads in chunks to avoid loading large files into memory.
+    """
+    sha256 = hashlib.sha256()
+
+    with open(file_path, "rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            sha256.update(block)
+
+    return sha256.hexdigest()

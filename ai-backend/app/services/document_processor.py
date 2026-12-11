@@ -6,6 +6,7 @@ from app.repositories.document_repository import save_document_chunks
 from sqlalchemy.orm import Session
 from uuid import UUID
 
+import hashlib
 
 def prepare_document(file_path: str):
     # Step 1: Extract text and tables
@@ -75,3 +76,17 @@ def process_and_save_document(
         "page_count": result["page_count"],
         "total_chunks": len(chunks),
     }
+
+
+def calculate_file_hash(file_path: str) -> str:
+    """
+    Calculate SHA-256 hash of the complete file.
+    Reads in chunks to avoid loading large files into memory.
+    """
+    sha256 = hashlib.sha256()
+
+    with open(file_path, "rb") as file:
+        for block in iter(lambda: file.read(1024 * 1024), b""):
+            sha256.update(block)
+
+    return sha256.hexdigest()
