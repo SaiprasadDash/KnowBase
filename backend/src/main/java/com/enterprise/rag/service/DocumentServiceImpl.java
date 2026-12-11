@@ -2,6 +2,7 @@
 package com.enterprise.rag.service;
 
 import com.enterprise.rag.dto.DocumentDeleteResponseDTO;
+import com.enterprise.rag.dto.DocumentProcessingRequestDTO;
 import com.enterprise.rag.dto.DocumentResponseDTO;
 import com.enterprise.rag.entity.Document;
 import com.enterprise.rag.entity.User;
@@ -12,9 +13,12 @@ import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.dto.DocumentVersionResponseDTO;
 import com.enterprise.rag.entity.DocumentVersion;
 import com.enterprise.rag.repository.DocumentVersionRepository;
+import com.enterprise.rag.client.DocumentProcessingClient;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,6 +28,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import org.apache.tika.Tika;
+
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -35,11 +41,13 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class DocumentServiceImpl implements DocumentService {
 
     private final DocumentRepository documentRepository;
     private final UserRepository userRepository;
     private final DocumentVersionRepository documentVersionRepository;
+    private final DocumentProcessingClient documentProcessingClient;
 
     private static final Tika tika = new Tika();
 
@@ -140,7 +148,13 @@ public class DocumentServiceImpl implements DocumentService {
             version.setFileType(extension);
 
             // Save version history
-            documentVersionRepository.save(version);
+            DocumentVersion savedVersion = documentVersionRepository.save(version);
+
+            // Schedule processing after transaction commits
+            scheduleDocumentProcessing(
+                    tenantId,
+                    savedDocument.getId(),
+                    savedVersion);
 
             return mapToResponse(savedDocument);
 
@@ -367,7 +381,13 @@ public class DocumentServiceImpl implements DocumentService {
 
             documentRepository.save(document);
 
-            // 8. Return version details
+            // 8. Schedule processing after transaction commits
+            scheduleDocumentProcessing(
+                    tenantId,
+                    document.getId(),
+                    savedVersion);
+
+            // 9. Return version details
             return new DocumentVersionResponseDTO(
                     savedVersion.getId(),
                     savedVersion.getDocumentId(),
@@ -431,6 +451,43 @@ public class DocumentServiceImpl implements DocumentService {
             throw new RuntimeException(
                     "Unable to download document version", exception);
         }
+    }
+
+    private void scheduleDocumentProcessing(
+            UUID tenantId,
+            UUID documentId,
+            DocumentVersion version) {
+
+        DocumentProcessingRequestDTO request = new DocumentProcessingRequestDTO(
+                tenantId,
+                documentId,
+                version.getId(),
+                version.getFileName(),
+                version.getFileType(),
+                version.getStoragePath());
+
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+
+                    @Override
+                    public void afterCommit() {
+
+                        try {
+                            documentProcessingClient.processDocument(request);
+
+                            log.info(
+                                    "Document processing request dispatched. Version ID: {}",
+                                    version.getId());
+
+                        } catch (Exception exception) {
+
+                            log.error(
+                                    "Failed to dispatch document processing request. Version ID: {}",
+                                    version.getId(),
+                                    exception);
+                        }
+                    }
+                });
     }
 
     private DocumentResponseDTO mapToResponse(Document document) {

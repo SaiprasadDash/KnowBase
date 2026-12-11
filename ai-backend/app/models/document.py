@@ -20,11 +20,13 @@ class DocumentVersion(Base):
     __tablename__ = "document_versions"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
     document_id = Column(
         UUID(as_uuid=True),
         ForeignKey("documents.id"),
         nullable=False,
     )
+
     version_number = Column(Integer, nullable=False)
     content_hash = Column(String, nullable=True)
     page_count = Column(Integer, nullable=True)
@@ -44,26 +46,57 @@ class DocumentVersion(Base):
     )
 
 
-class DocumentChunk(Base):
-    __tablename__ = "document_chunks"
+class ChunkContent(Base):
+    __tablename__ = "chunk_contents"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    document_version_id = Column(
+
+    tenant_id = Column(
         UUID(as_uuid=True),
-        ForeignKey("document_versions.id"),
+        ForeignKey("tenants.id"),
         nullable=False,
     )
-    chunk_index = Column(Integer, nullable=False)
+
+    content_hash = Column(String(64), nullable=False)
     content = Column(Text, nullable=False)
+    embedding = Column(Vector(1536), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "content_hash",
+            name="chunk_contents_tenant_hash_key",
+        ),
+    )
+
+
+class DocumentVersionChunk(Base):
+    __tablename__ = "document_version_chunks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    document_version_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("document_versions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    chunk_content_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("chunk_contents.id"),
+        nullable=False,
+    )
+
+    chunk_index = Column(Integer, nullable=False)
     page_number = Column(Integer, nullable=True)
     metadata_ = Column("metadata", JSONB, nullable=True)
-    embedding = Column(Vector(1536), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint(
             "document_version_id",
             "chunk_index",
-            name="document_chunks_document_version_id_chunk_index_key",
+            name="document_version_chunks_version_index_key",
         ),
     )

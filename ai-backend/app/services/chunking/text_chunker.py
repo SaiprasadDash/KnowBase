@@ -125,7 +125,10 @@ def chunk_text(
                 for table_chunk in table_chunks:
                     chunks.append({
                         "content": section + "\n" + table_chunk,
-                        "page_number": page_number
+                        "page_number": page_number,
+                        "metadata": {
+                            "chunk_type": "TABLE"
+                        }
                     })
 
                 index += 2
@@ -141,7 +144,10 @@ def chunk_text(
                 for plain_chunk in plain_chunks:
                     chunks.append({
                         "content": plain_chunk,
-                        "page_number": page_number
+                        "page_number": page_number,
+                        "metadata": {
+                            "chunk_type": "TEXT"
+                        }
                     })
 
                 index += 1

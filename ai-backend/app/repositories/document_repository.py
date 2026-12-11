@@ -1,11 +1,17 @@
 
+import hashlib
 from uuid import UUID
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Document, DocumentVersion, DocumentChunk
-
+from app.models import (
+    Document,
+    DocumentVersion,
+    ChunkContent,
+    DocumentVersionChunk,
+)
 
 
 def update_processing_status(
@@ -22,7 +28,6 @@ def update_processing_status(
     version.processing_status = status
     version.error_message = error_message
 
-    # Find the latest version of this document.
     latest_version = (
         db.query(DocumentVersion)
         .filter(DocumentVersion.document_id == version.document_id)
@@ -30,7 +35,6 @@ def update_processing_status(
         .first()
     )
 
-    # Update the parent document only for its latest version.
     print(f"DEBUG: Latest version ID: {latest_version.id if latest_version else None}")
     print(f"DEBUG: Current version ID: {version.id}")
 
@@ -55,13 +59,16 @@ def update_processing_status(
     return True
 
 
-
 def delete_document_chunks_without_commit(
     db: Session,
     version_id: UUID,
 ):
-    statement = delete(DocumentChunk).where(
-        DocumentChunk.document_version_id == version_id
+    """
+    Delete only the mappings belonging to this version.
+    Reusable chunk contents are never deleted here.
+    """
+    statement = delete(DocumentVersionChunk).where(
+        DocumentVersionChunk.document_version_id == version_id
     )
 
     db.execute(statement)
@@ -73,22 +80,82 @@ def save_document_chunks(
     chunks: list,
 ):
     try:
-        # Delete existing chunks for this document version.
+        # Find the document version.
+        version = db.get(DocumentVersion, version_id)
+
+        if version is None:
+            raise ValueError("Document version not found")
+
+        # Find the tenant that owns this document.
+        document = db.get(Document, version.document_id)
+
+        if document is None:
+            raise ValueError("Parent document not found")
+
+        tenant_id = document.tenant_id
+
+        # Remove previous mappings for this version.
         delete_document_chunks_without_commit(db, version_id)
 
-        # Insert the newly generated chunks.
+        # Process each newly generated chunk.
         for index, chunk in enumerate(chunks):
-            document_chunk = DocumentChunk(
+            content = chunk["content"]
+
+            # Generate SHA-256 hash from the exact chunk content.
+            content_hash = hashlib.sha256(
+                content.encode("utf-8")
+            ).hexdigest()
+
+            # Insert new content only if it doesn't already exist
+            # for this tenant.
+            statement = (
+                insert(ChunkContent)
+                .values(
+                    tenant_id=tenant_id,
+                    content_hash=content_hash,
+                    content=content,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        "tenant_id",
+                        "content_hash",
+                    ]
+                )
+                .returning(ChunkContent.id)
+            )
+
+            result = db.execute(statement)
+            chunk_content_id = result.scalar_one_or_none()
+
+            # If the content already exists, reuse its ID.
+            if chunk_content_id is None:
+                existing_content = db.execute(
+                    select(ChunkContent).where(
+                        ChunkContent.tenant_id == tenant_id,
+                        ChunkContent.content_hash == content_hash,
+                    )
+                ).scalar_one()
+
+                # Protect against the extremely unlikely hash collision.
+                if existing_content.content != content:
+                    raise ValueError(
+                        "SHA-256 collision detected for chunk content"
+                    )
+
+                chunk_content_id = existing_content.id
+
+            # Connect this version and position to reusable content.
+            mapping = DocumentVersionChunk(
                 document_version_id=version_id,
+                chunk_content_id=chunk_content_id,
                 chunk_index=index,
-                content=chunk["content"],
                 page_number=chunk["page_number"],
                 metadata_=chunk.get("metadata"),
             )
 
-            db.add(document_chunk)
+            db.add(mapping)
 
-        # Commit deletion and insertion together.
+        # Commit mappings and new content together.
         db.commit()
 
     except Exception:
@@ -100,8 +167,9 @@ def delete_document_chunks(
     db: Session,
     version_id: UUID,
 ):
-    statement = delete(DocumentChunk).where(
-        DocumentChunk.document_version_id == version_id
+    # Delete mappings only. Never delete shared content here.
+    statement = delete(DocumentVersionChunk).where(
+        DocumentVersionChunk.document_version_id == version_id
     )
 
     db.execute(statement)

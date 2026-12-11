@@ -46,6 +46,7 @@ def process_document_task(request: DocumentProcessingRequest):
             raise ValueError("Document version not found")
 
         version.page_count = result["page_count"]
+        db.commit()
 
         update_processing_status(
             db,
