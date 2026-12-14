@@ -13,6 +13,11 @@ class Settings(BaseSettings):
 
     DOCUMENT_STORAGE_PATH: Path = Path("../storage/documents").resolve()
 
+    # Embedding configuration
+    EMBEDDING_MODEL: str = "BAAI/bge-base-en-v1.5"
+    EMBEDDING_DIMENSION: int = 768
+    EMBEDDING_BATCH_SIZE: int = 32
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

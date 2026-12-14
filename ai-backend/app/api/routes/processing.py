@@ -9,6 +9,10 @@ from app.schemas.processing import (
     DocumentProcessingResponse,
 )
 
+from app.services.embedding.embedding_pipeline import (
+    generate_pending_embeddings,
+)
+
 from app.repositories.document_repository import (
     update_processing_status,
     find_completed_version_by_hash,
@@ -105,7 +109,18 @@ def process_document_task(request: DocumentProcessingRequest):
 
             print("No identical completed file found. Processed normally.")
 
-        # Step 7: Mark processing as COMPLETED.
+        # Step 7: Generate embeddings for pending unique chunks.
+        total_embeddings = generate_pending_embeddings(
+            db=db,
+            tenant_id=document.tenant_id,
+        )
+
+        print(
+            f"Embedding generation completed. "
+            f"New embeddings: {total_embeddings}"
+        )
+
+        # Step 8: Mark processing as COMPLETED.
         update_processing_status(
             db,
             request.version_id,

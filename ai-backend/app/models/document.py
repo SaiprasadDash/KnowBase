@@ -59,7 +59,7 @@ class ChunkContent(Base):
 
     content_hash = Column(String(64), nullable=False)
     content = Column(Text, nullable=False)
-    embedding = Column(Vector(1536), nullable=True)
+    embedding = Column(Vector(768), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
