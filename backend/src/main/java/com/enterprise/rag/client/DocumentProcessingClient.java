@@ -17,6 +17,7 @@ import java.util.Map;
 public class DocumentProcessingClient {
 
     private final RestClient restClient;
+    private final String internalSecret;
 
     // public DocumentProcessingClient(
     // @Value("${app.ai-backend.base-url}") String baseUrl) {
@@ -27,12 +28,11 @@ public class DocumentProcessingClient {
     // }
 
     public DocumentProcessingClient(
-            @Value("${app.ai-backend.base-url}") String baseUrl) {
+            @Value("${app.ai-backend.base-url}") String baseUrl,
+            @Value("${app.ai-backend.internal-secret}") String internalSecret) {
 
-        // Force HTTP/1.1: uvicorn doesn't support the HTTP/2 (h2c) upgrade that the
-        // JDK HttpClient attempts by default, which causes 422 / "Unsupported
-        // upgrade
-        // request".
+        this.internalSecret = internalSecret;
+
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
@@ -47,6 +47,7 @@ public class DocumentProcessingClient {
 
         restClient.post()
                 .uri("/internal/documents/process")
+                .header("X-Internal-API-Key", internalSecret)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
                 .retrieve()

@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     DB_NAME: str
     DB_USER: str
     DB_PASSWORD: str
+    INTERNAL_API_SECRET: str
 
     DOCUMENT_STORAGE_PATH: Path = Path("../storage/documents").resolve()
 

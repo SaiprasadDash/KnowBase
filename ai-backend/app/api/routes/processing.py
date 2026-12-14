@@ -1,5 +1,6 @@
 
-from fastapi import APIRouter, BackgroundTasks, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
+from app.core.internal_auth import verify_internal_api_key
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
@@ -158,6 +159,7 @@ def process_document_task(request: DocumentProcessingRequest):
 async def process_document(
     request: DocumentProcessingRequest,
     background_tasks: BackgroundTasks,
+    _: bool = Depends(verify_internal_api_key),
 ):
     background_tasks.add_task(process_document_task, request)
 
