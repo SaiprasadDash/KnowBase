@@ -10,6 +10,8 @@ from app.services.embedding.embedding_service import (
     generate_query_embedding,
 )
 
+from app.services.retrieval.reranker_service import rerank_chunks
+
 def reciprocal_rank_fusion(
     vector_results,
     keyword_results,
@@ -58,7 +60,7 @@ def reciprocal_rank_fusion(
         reverse=True,
     )
 
-    return ranked_results[:top_k]
+    return ranked_results
 
 
 
@@ -68,6 +70,7 @@ def retrieve_hybrid_chunks(
     query: str,
     top_k: int = 5,
     candidate_limit: int = 20,
+    chunk_type: str | None = None,
 ):
     """
     Retrieve relevant chunks using hybrid search.
@@ -99,6 +102,7 @@ def retrieve_hybrid_chunks(
         tenant_id=tenant_id,
         query_embedding=query_embedding,
         top_k=candidate_limit,
+        chunk_type=chunk_type,
     )
 
     # Keyword search.
@@ -107,14 +111,38 @@ def retrieve_hybrid_chunks(
         tenant_id=tenant_id,
         query=query,
         top_k=candidate_limit,
+        chunk_type=chunk_type
     )
 
-    # Combine both result lists using RRF.
-    final_results = reciprocal_rank_fusion(
+    # Combine vector and keyword rankings using RRF.
+    candidate_results = reciprocal_rank_fusion(
         vector_results=vector_results,
         keyword_results=keyword_results,
         k=60,
-        top_k=top_k,
     )
 
-    return final_results
+    # Rerank candidates using the Cross-Encoder.
+    reranked_results = rerank_chunks(
+        query=query,
+        chunks=candidate_results,
+        top_k=candidate_limit,
+    )
+
+    # Remove duplicate chunk content while preserving
+    # the highest-ranked document-version mapping.
+    unique_results = []
+    seen_chunk_ids = set()
+
+    for chunk in reranked_results:
+        chunk_id = chunk["chunk_content_id"]
+
+        if chunk_id in seen_chunk_ids:
+            continue
+
+        seen_chunk_ids.add(chunk_id)
+        unique_results.append(chunk)
+
+        if len(unique_results) == top_k:
+            break
+
+    return unique_results

@@ -16,7 +16,8 @@ def search_similar_chunks(
     db: Session,
     tenant_id: UUID,
     query_embedding: list[float],
-    top_k: int = 5, 
+    top_k: int = 5,
+    chunk_type: str | None = None,
 ):
     """
     Retrieve relevant chunks from the latest completed version
@@ -38,6 +39,13 @@ def search_similar_chunks(
     distance = ChunkContent.embedding.cosine_distance(
         query_embedding
     ).label("distance")
+
+    filters = []
+
+    if chunk_type:
+        filters.append(
+            DocumentVersionChunk.metadata_["chunk_type"].astext == chunk_type.upper()
+        )
 
     statement = (
         select(
@@ -72,6 +80,7 @@ def search_similar_chunks(
             Document.status != "DELETED",
             DocumentVersion.processing_status == "COMPLETED",
             DocumentVersion.version_number == latest_version_number,
+            *filters,
         )
         .order_by(distance.asc())
         .limit(top_k)
@@ -86,6 +95,7 @@ def search_keyword_chunks(
     tenant_id: UUID,
     query: str,
     top_k: int = 20,
+    chunk_type: str | None = None,
 ):
     """
     Retrieve relevant chunks using PostgreSQL Full-Text Search.
@@ -115,6 +125,13 @@ def search_keyword_chunks(
         search_vector,
         search_query,
     ).label("keyword_score")
+
+    filters = []
+
+    if chunk_type:
+        filters.append(
+            DocumentVersionChunk.metadata_["chunk_type"].astext == chunk_type.upper()
+        )
 
     statement = (
         select(
@@ -149,6 +166,7 @@ def search_keyword_chunks(
             DocumentVersion.processing_status == "COMPLETED",
             DocumentVersion.version_number == latest_version_number,
             search_vector.op("@@")(search_query),
+            *filters,
         )
         .order_by(keyword_score.desc())
         .limit(top_k)
