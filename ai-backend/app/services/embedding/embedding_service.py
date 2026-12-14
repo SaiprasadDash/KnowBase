@@ -45,3 +45,24 @@ def generate_embeddings(texts: list[str]) -> list[list[float]]:
             )
 
     return vectors
+
+def generate_query_embedding(query: str) -> list[float]:
+    """
+    Generate an embedding for a single user query.
+    """
+    if not query or not query.strip():
+        raise ValueError("Query cannot be empty.")
+
+    model = get_embedding_model()
+
+    embeddings = model.query_embed(query.strip())
+
+    vector = next(embeddings).tolist()
+
+    if len(vector) != settings.EMBEDDING_DIMENSION:
+        raise ValueError(
+            f"Expected {settings.EMBEDDING_DIMENSION} dimensions, "
+            f"but received {len(vector)}"
+        )
+
+    return vector
