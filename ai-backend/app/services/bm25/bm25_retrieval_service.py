@@ -81,7 +81,8 @@ def search_bm25(
     # -----------------------------------------------------
 
     candidates = prepare_bm25_candidates(
-        candidate_rows
+        db=db,
+        rows=candidate_rows,
     )
 
     # -----------------------------------------------------

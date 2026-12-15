@@ -1,13 +1,11 @@
 
 from uuid import UUID
 
-import re
-
 from sqlalchemy import (
     select,
     func,
-    and_,
-    distinct,
+    text,
+    bindparam,
 )
 from sqlalchemy.orm import Session
 
@@ -102,40 +100,84 @@ def get_authorized_bm25_corpus(
 
 
 # ---------------------------------------------------------
-# 2. EXTRACT TERM FREQUENCIES
+# 2. EXTRACT TERM FREQUENCIES USING POSTGRESQL
 # ---------------------------------------------------------
 
-def extract_chunk_term_statistics(
-    search_vector: str,
-) -> tuple[dict[str, int], int]:
+def get_chunk_term_statistics_from_db(
+    db: Session,
+    chunk_content_ids: list[UUID],
+) -> dict[UUID, dict]:
     """
-    Extract term frequencies and document length
-    from PostgreSQL's textual tsvector representation.
+    Extract term frequencies and document lengths
+    directly from PostgreSQL tsvector values.
+
+    PostgreSQL extracts lexemes and occurrence positions.
+    Python only organizes the returned statistics.
     """
 
-    pattern = re.compile(
-        r"'((?:[^']|'')+)':([0-9,]+)"
+    if not chunk_content_ids:
+        return {}
+
+    statement = text("""
+        SELECT
+            c.id AS chunk_content_id,
+            m.matches[1] AS term,
+            cardinality(
+                string_to_array(m.matches[2], ',')
+            ) AS term_frequency
+
+        FROM chunk_contents AS c
+
+        CROSS JOIN LATERAL regexp_matches(
+            c.search_vector::text,
+            $$'((?:[^']|'')+)':([0-9,]+)$$,
+            'g'
+        ) AS m(matches)
+
+        WHERE c.id IN :chunk_content_ids
+          AND c.search_vector IS NOT NULL
+    """).bindparams(
+        bindparam(
+            "chunk_content_ids",
+            expanding=True,
+        )
     )
 
-    term_frequencies = {}
-    document_length = 0
+    rows = db.execute(
+        statement,
+        {
+            "chunk_content_ids": chunk_content_ids,
+        },
+    ).mappings().all()
 
-    for match in pattern.finditer(search_vector):
-        term = match.group(1).replace("''", "'")
+    statistics = {}
 
-        frequency = len(match.group(2).split(","))
+    for row in rows:
+        chunk_id = row["chunk_content_id"]
+        term = row["term"]
+        frequency = row["term_frequency"]
 
-        term_frequencies[term] = frequency
-        document_length += frequency
+        if chunk_id not in statistics:
+            statistics[chunk_id] = {
+                "term_frequencies": {},
+                "document_length": 0,
+            }
 
-    return term_frequencies, document_length
+        statistics[chunk_id]["term_frequencies"][term] = frequency
+
+        statistics[chunk_id]["document_length"] += frequency
+
+    return statistics
 
 
 # ---------------------------------------------------------
 # 3. CORPUS STATISTICS
 # ---------------------------------------------------------
 
-def calculate_corpus_statistics(rows):
+def calculate_corpus_statistics(
+    rows,
+    chunk_statistics: dict[UUID, dict],
+):
     """
     Calculate total unique chunks and average document length.
     """
@@ -148,14 +190,13 @@ def calculate_corpus_statistics(rows):
             "average_document_length": 0.0,
         }
 
-    total_length = 0
-
-    for row in rows:
-        _, document_length = extract_chunk_term_statistics(
-            row["search_vector"]
-        )
-
-        total_length += document_length
+    total_length = sum(
+        chunk_statistics.get(
+            row["chunk_content_id"],
+            {"document_length": 0},
+        )["document_length"]
+        for row in rows
+    )
 
     return {
         "total_documents": total_documents,
@@ -172,10 +213,14 @@ def calculate_corpus_statistics(rows):
 def calculate_document_frequencies(
     rows,
     query_terms: list[str],
+    chunk_statistics: dict[UUID, dict],
 ) -> dict[str, int]:
     """
     Calculate the number of unique authorized chunks
     containing each query term.
+
+    Each chunk contributes at most one to a term's DF,
+    regardless of its term frequency.
     """
 
     document_frequencies = {
@@ -183,9 +228,14 @@ def calculate_document_frequencies(
     }
 
     for row in rows:
-        term_frequencies, _ = extract_chunk_term_statistics(
-            row["search_vector"]
+        chunk_id = row["chunk_content_id"]
+
+        statistics = chunk_statistics.get(
+            chunk_id,
+            {"term_frequencies": {}},
         )
+
+        term_frequencies = statistics["term_frequencies"]
 
         for term in document_frequencies:
             if term in term_frequencies:
@@ -253,11 +303,35 @@ def get_bm25_corpus_data(
         chunk_type=chunk_type,
     )
 
-    corpus_statistics = calculate_corpus_statistics(rows)
+    if not rows:
+        return {
+            "query_terms": query_terms,
+            "total_documents": 0,
+            "average_document_length": 0.0,
+            "document_frequencies": {
+                term: 0 for term in set(query_terms)
+            },
+        }
+
+    chunk_content_ids = [
+        row["chunk_content_id"]
+        for row in rows
+    ]
+
+    chunk_statistics = get_chunk_term_statistics_from_db(
+        db=db,
+        chunk_content_ids=chunk_content_ids,
+    )
+
+    corpus_statistics = calculate_corpus_statistics(
+        rows=rows,
+        chunk_statistics=chunk_statistics,
+    )
 
     document_frequencies = calculate_document_frequencies(
         rows=rows,
         query_terms=query_terms,
+        chunk_statistics=chunk_statistics,
     )
 
     return {
@@ -352,24 +426,45 @@ def get_bm25_candidate_chunks(
 # 8. PREPARE BM25 CANDIDATES
 # ---------------------------------------------------------
 
-def prepare_bm25_candidates(rows):
+def prepare_bm25_candidates(
+    db: Session,
+    rows,
+):
     """
-    Convert candidate search vectors into BM25 term statistics.
+    Convert candidate chunks into BM25 term statistics
+    using PostgreSQL extraction.
     """
+
+    if not rows:
+        return []
+
+    chunk_content_ids = [
+        row["chunk_content_id"]
+        for row in rows
+    ]
+
+    chunk_statistics = get_chunk_term_statistics_from_db(
+        db=db,
+        chunk_content_ids=chunk_content_ids,
+    )
 
     candidates = []
 
     for row in rows:
-        term_frequencies, document_length = (
-            extract_chunk_term_statistics(
-                row["search_vector"]
-            )
+        chunk_id = row["chunk_content_id"]
+
+        statistics = chunk_statistics.get(
+            chunk_id,
+            {
+                "term_frequencies": {},
+                "document_length": 0,
+            },
         )
 
         candidates.append({
-            "chunk_content_id": row["chunk_content_id"],
-            "term_frequencies": term_frequencies,
-            "document_length": document_length,
+            "chunk_content_id": chunk_id,
+            "term_frequencies": statistics["term_frequencies"],
+            "document_length": statistics["document_length"],
         })
 
     return candidates
