@@ -3,6 +3,7 @@ import uuid
 
 from sqlalchemy import (
     Column,
+    Computed,
     DateTime,
     ForeignKey,
     Integer,
@@ -10,7 +11,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.dialects.postgresql import UUID, JSONB, TSVECTOR
 from pgvector.sqlalchemy import Vector
 
 from app.core.database import Base
@@ -59,6 +60,13 @@ class ChunkContent(Base):
 
     content_hash = Column(String(64), nullable=False)
     content = Column(Text, nullable=False)
+    search_vector = Column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('english'::regconfig, content)",
+            persisted=True,
+        ),
+    )
     embedding = Column(Vector(768), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=True)
 
