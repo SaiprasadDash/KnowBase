@@ -3,6 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.routes.processing import router as processing_router
+from app.api.routes.retrieval import router as retrieval_router
 from app.core.database import get_db
 
 app = FastAPI(
@@ -12,6 +13,7 @@ app = FastAPI(
 )
 
 app.include_router(processing_router)
+app.include_router(retrieval_router)
 
 
 @app.get("/")
