@@ -9,6 +9,8 @@ from app.core.database import get_db
 from app.services.retrieval.reranker_service import get_reranker
 from app.services.embedding.embedding_service import generate_query_embedding
 
+from app.api.routes.answer import router as answer_router
+
 generate_query_embedding("warm up")
 list(get_reranker().rerank(query="warm up", documents=["warm up"]))
 
@@ -24,6 +26,7 @@ app = FastAPI(
 
 app.include_router(processing_router)
 app.include_router(retrieval_router)
+app.include_router(answer_router)
 
 
 @app.get("/")

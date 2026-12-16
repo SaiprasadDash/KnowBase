@@ -4,19 +4,43 @@ from app.services.cleaning.text_cleaner import clean_text, clean_table
 from app.services.chunking.text_chunker import chunk_text
 from app.repositories.document_repository import save_document_chunks
 from sqlalchemy.orm import Session
+from pathlib import Path
 from uuid import UUID
 
 import hashlib
 
+
 def prepare_document(file_path: str):
-    # Step 1: Extract text and tables
-    pages = extract_pdf_text(file_path)
+    # Step 1: Extract based on file extension
+    file_extension = Path(file_path).suffix.lower()
+
+    if file_extension == ".pdf":
+        pages = extract_pdf_text(file_path)
+
+    elif file_extension == ".txt":
+        with open(
+            file_path,
+            "r",
+            encoding="utf-8-sig",
+            errors="replace",
+        ) as file:
+            text = file.read()
+
+        pages = [{
+            "page_number": 1,
+            "content": text,
+            "tables": [],
+        }]
+
+    else:
+        raise ValueError(
+            f"Unsupported document format: {file_extension}"
+        )
 
     cleaned_pages = []
 
     # Step 2: Clean text and tables separately
     for page in pages:
-
         cleaned_tables = []
 
         for table in page["tables"]:
@@ -25,14 +49,15 @@ def prepare_document(file_path: str):
         cleaned_pages.append({
             "page_number": page["page_number"],
             "content": clean_text(page["content"]),
-            "tables": cleaned_tables
+            "tables": cleaned_tables,
         })
 
     # Step 3: Return structured page data
     return {
         "page_count": len(pages),
-        "pages": cleaned_pages
+        "pages": cleaned_pages,
     }
+
 
 
 def process_and_save_document(
