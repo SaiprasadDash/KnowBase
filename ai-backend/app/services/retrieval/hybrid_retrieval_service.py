@@ -30,13 +30,12 @@ def reciprocal_rank_fusion(
     k: int = 60,
 ):
     """
-    Combine vector and BM25 rankings using RRF.
+    Combine vector and BM25 rankings using Reciprocal Rank Fusion.
 
-    Important:
-    - Rank unique chunk content, not mapping rows.
-    - Preserve every distinct authorized document mapping.
-    - A shared chunk receives only one RRF contribution
-      per retrieval method.
+    - Rank unique chunk contents.
+    - Preserve all distinct authorized document mappings.
+    - Store vector and BM25 scores independently.
+    - Give each retrieval method one contribution per unique chunk.
     """
 
     if k <= 0:
@@ -45,11 +44,11 @@ def reciprocal_rank_fusion(
     fused_results = {}
 
     result_lists = [
-        vector_results,
-        keyword_results,
+        ("vector", vector_results),
+        ("bm25", keyword_results),
     ]
 
-    for results in result_lists:
+    for source, results in result_lists:
 
         seen_in_list = set()
         unique_rank = 0
@@ -63,11 +62,21 @@ def reciprocal_rank_fusion(
                     **dict(chunk),
                     "rrf_score": 0.0,
                     "document_mappings": [],
+                    "vector_distance": None,
+                    "bm25_score": None,
+                    "vector_rank": None,
+                    "bm25_rank": None,
                 }
 
             fused_chunk = fused_results[chunk_id]
 
-            # Preserve each distinct document mapping.
+            # Preserve retrieval-specific information.
+            if source == "vector":
+                fused_chunk["vector_distance"] = chunk.get("distance")
+            else:
+                fused_chunk["bm25_score"] = chunk.get("bm25_score")
+
+            # Preserve every distinct authorized document mapping.
             mapping = {
                 "document_id": chunk["document_id"],
                 "version_id": chunk["version_id"],
@@ -82,7 +91,7 @@ def reciprocal_rank_fusion(
             if mapping not in fused_chunk["document_mappings"]:
                 fused_chunk["document_mappings"].append(mapping)
 
-            # Increment rank only for a new unique chunk.
+            # One RRF contribution per unique chunk per retrieval method.
             if chunk_id not in seen_in_list:
 
                 unique_rank += 1
@@ -90,6 +99,8 @@ def reciprocal_rank_fusion(
                 fused_chunk["rrf_score"] += (
                     1.0 / (k + unique_rank)
                 )
+
+                fused_chunk[f"{source}_rank"] = unique_rank
 
                 seen_in_list.add(chunk_id)
 
