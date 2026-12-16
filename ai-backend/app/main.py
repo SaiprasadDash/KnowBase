@@ -6,6 +6,16 @@ from app.api.routes.processing import router as processing_router
 from app.api.routes.retrieval import router as retrieval_router
 from app.core.database import get_db
 
+from app.services.retrieval.reranker_service import get_reranker
+from app.services.embedding.embedding_service import generate_query_embedding
+
+generate_query_embedding("warm up")
+list(get_reranker().rerank(query="warm up", documents=["warm up"]))
+
+import logging
+
+logging.basicConfig(level=logging.INFO)
+
 app = FastAPI(
     title="KnowBase AI Backend",
     description="AI and document processing services for KnowBase Enterprise RAG",

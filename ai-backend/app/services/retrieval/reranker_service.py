@@ -11,9 +11,10 @@ def get_reranker():
     """
 
     return TextCrossEncoder(
-        model_name="BAAI/bge-reranker-base",
+        # model_name="BAAI/bge-reranker-base",
+        model_name="Xenova/ms-marco-MiniLM-L-6-v2",
         cuda=False,
-        threads=4,
+        threads=8,
     )
 
 
@@ -47,10 +48,20 @@ def rerank_chunks(
         for chunk in chunks
     ]
 
+    document_lengths = [
+    len(document.split())
+    for document in documents
+    ]
+
+    print("Reranker candidate count:", len(documents))
+    print("Average document words:", sum(document_lengths) / len(document_lengths))
+    print("Maximum document words:", max(document_lengths))
+
     scores = list(
         reranker.rerank(
             query=query,
             documents=documents,
+            batch_size=64,
         )
     )
 
