@@ -157,6 +157,7 @@ def build_document_access_filter(
     )
 
 
+
 def search_similar_chunks(
     db: Session,
     tenant_id: UUID,
@@ -167,9 +168,14 @@ def search_similar_chunks(
     chunk_type: str | None = None,
 ):
     """
-    Retrieve authorized chunks from the latest completed
-    version of each document using cosine distance.
+    Retrieve unique authorized chunks from the latest completed
+    document versions using cosine distance.
+
+    Each chunk_content_id appears only once.
     """
+
+    if top_k <= 0:
+        raise ValueError("top_k must be positive.")
 
     latest_version_number = (
         select(DocumentVersion.version_number)
@@ -204,14 +210,6 @@ def search_similar_chunks(
         select(
             ChunkContent.id.label("chunk_content_id"),
             ChunkContent.content,
-            DocumentVersionChunk.chunk_index,
-            DocumentVersionChunk.page_number,
-            DocumentVersionChunk.metadata_,
-            DocumentVersion.id.label("version_id"),
-            DocumentVersion.version_number,
-            Document.id.label("document_id"),
-            Document.title.label("document_title"),
-            Document.file_name,
             distance,
         )
         .join(
@@ -236,9 +234,23 @@ def search_similar_chunks(
             access_filter,
             *filters,
         )
-        .order_by(distance.asc())
+        .distinct(ChunkContent.id)
+        .order_by(
+            ChunkContent.id,
+            distance.asc(),
+        )
+        .subquery()
+    )
+
+    ranked_statement = (
+        select(
+            statement.c.chunk_content_id,
+            statement.c.content,
+            statement.c.distance,
+        )
+        .order_by(statement.c.distance.asc())
         .limit(top_k)
     )
 
-    return db.execute(statement).mappings().all()
+    return db.execute(ranked_statement).mappings().all()
 

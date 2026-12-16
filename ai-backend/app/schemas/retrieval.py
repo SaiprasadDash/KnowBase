@@ -31,18 +31,20 @@ class RetrievedDocumentMapping(BaseModel):
 class RetrievedChunk(BaseModel):
     chunk_content_id: UUID
     content: str
-    chunk_index: int
-    page_number: int
-    metadata_: dict
-    version_id: UUID
-    version_number: int
-    document_id: UUID
-    document_title: str
-    file_name: str
+
+    # Retrieval scores
     distance: float | None = None
+    bm25_score: float | None = None
     rrf_score: float
     reranker_score: float
-    document_mappings: list[RetrievedDocumentMapping]
+
+    # Chunk metadata
+    chunk_type: str | None = None
+
+    # Document references
+    document_mappings: list[RetrievedDocumentMapping] = Field(
+        default_factory=list
+    )
 
 
 class HybridRetrievalResponse(BaseModel):

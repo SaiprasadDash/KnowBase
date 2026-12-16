@@ -6,6 +6,8 @@ from sqlalchemy import (
     func,
     text,
     bindparam,
+    cast,
+    Text
 )
 from sqlalchemy.orm import Session
 
@@ -130,7 +132,7 @@ def get_chunk_term_statistics_from_db(
 
         CROSS JOIN LATERAL regexp_matches(
             c.search_vector::text,
-            $$'((?:[^']|'')+)':([0-9,]+)$$,
+            $$'((?:[^']|'')+)':([0-9]+[A-D]?(?:,[0-9]+[A-D]?)*)$$,
             'g'
         ) AS m(matches)
 
@@ -348,6 +350,7 @@ def get_bm25_corpus_data(
 # 7. BM25 CANDIDATE RETRIEVAL
 # ---------------------------------------------------------
 
+
 def get_bm25_candidate_chunks(
     db: Session,
     tenant_id: UUID,
@@ -356,13 +359,30 @@ def get_bm25_candidate_chunks(
     chunk_type: str | None = None,
 ):
     """
-    Retrieve unique candidate chunks using PostgreSQL's
-    GIN-indexed full-text search.
+    Retrieve unique BM25 candidate chunks using PostgreSQL GIN-indexed
+    full-text search.
 
-    No arbitrary UUID-based candidate limit is applied.
+    Strategy:
+    1. Strict AND matching.
+    2. If fewer than 20 chunks are found, fall back to OR matching.
+
+    No arbitrary candidate limit is applied.
     """
 
-    query_ts = func.plainto_tsquery("english", query)
+    # Strict AND query.
+    and_query = func.plainto_tsquery("english", query)
+
+    # Convert the normalized AND tsquery into an OR tsquery.
+    # Example:
+    # 'document' & 'manag'
+    # becomes:
+    # 'document' | 'manag'
+    normalized_query = cast(and_query, Text)
+
+    or_query = func.to_tsquery(
+        "english",
+        func.replace(normalized_query, " & ", " | "),
+    )
 
     latest_version_number = (
         select(DocumentVersion.version_number)
@@ -381,6 +401,8 @@ def get_bm25_candidate_chunks(
         user_id=user_id,
     )
 
+    # Shared filters: preserve tenant isolation, permissions,
+    # latest completed version, and document status.
     filters = [
         ChunkContent.tenant_id == tenant_id,
         Document.tenant_id == tenant_id,
@@ -388,7 +410,6 @@ def get_bm25_candidate_chunks(
         DocumentVersion.processing_status == "COMPLETED",
         DocumentVersion.version_number == latest_version_number,
         ChunkContent.search_vector.is_not(None),
-        ChunkContent.search_vector.op("@@")(query_ts),
         access_filter,
     ]
 
@@ -398,28 +419,51 @@ def get_bm25_candidate_chunks(
             == chunk_type.upper()
         )
 
-    statement = (
-        select(
-            ChunkContent.id.label("chunk_content_id"),
-            ChunkContent.search_vector,
+    def build_statement(tsquery):
+        return (
+            select(
+                ChunkContent.id.label("chunk_content_id"),
+                ChunkContent.content,
+                ChunkContent.search_vector,
+            )
+            .join(
+                DocumentVersionChunk,
+                DocumentVersionChunk.chunk_content_id == ChunkContent.id,
+            )
+            .join(
+                DocumentVersion,
+                DocumentVersion.id == DocumentVersionChunk.document_version_id,
+            )
+            .join(
+                Document,
+                Document.id == DocumentVersion.document_id,
+            )
+            .where(
+                *filters,
+                ChunkContent.search_vector.op("@@")(tsquery),
+            )
+            .distinct(ChunkContent.id)
         )
-        .join(
-            DocumentVersionChunk,
-            DocumentVersionChunk.chunk_content_id == ChunkContent.id,
-        )
-        .join(
-            DocumentVersion,
-            DocumentVersion.id == DocumentVersionChunk.document_version_id,
-        )
-        .join(
-            Document,
-            Document.id == DocumentVersion.document_id,
-        )
-        .where(*filters)
-        .distinct(ChunkContent.id)
+
+    # Stage 1: strict AND matching.
+    and_results = (
+        db.execute(build_statement(and_query))
+        .mappings()
+        .all()
     )
 
-    return db.execute(statement).mappings().all()
+    # Stage 2: broaden matching when AND returns too few candidates.
+    if len(and_results) < 20:
+        or_results = (
+            db.execute(build_statement(or_query))
+            .mappings()
+            .all()
+        )
+
+        return or_results
+
+    return and_results
+
 
 
 # ---------------------------------------------------------
