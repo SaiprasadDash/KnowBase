@@ -416,4 +416,4 @@ The primary objective is to make enterprise knowledge **searchable, accessible, 
 
 **Current Milestone:** Hybrid RAG Retrieval Pipeline Completed
 
-**Next Milestone:** Groq Integration and Context-Grounded Answer Generation
+**Next Milestone:** Groq Integration and Context-Grounded Answer Generation.
