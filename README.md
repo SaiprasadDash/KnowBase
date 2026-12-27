@@ -410,7 +410,7 @@ KnowBase aims to provide organizations with a centralized, secure, and intellige
 
 By combining document processing, semantic search, BM25 keyword retrieval, hybrid ranking, and Large Language Models, the platform transforms static organizational documents into an interactive knowledge system.
 
-The primary objective is to make enterprise knowledge **searchable, accessible, explainable, and secure**.
+The primary objective is to make enterprise knowledge **searchable, accessible, explainable, and secure**
 
 ---
 
