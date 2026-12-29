@@ -8,6 +8,9 @@ import com.enterprise.rag.entity.User;
 import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.security.JwtService;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,6 +23,13 @@ public class LoginServiceImpl implements LoginService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+
+
+    //TEMP PASSWORD
+    private final Environment environment;
+
+    @Value("${app.auth.test-password:}")
+    private String testPassword;
 
     @Override
     public LoginResponseDTO login(LoginRequestDTO request) {
@@ -34,10 +44,18 @@ public class LoginServiceImpl implements LoginService {
         }
 
         // 3. Verify password
-        if (!passwordEncoder.matches(
+        boolean normalPasswordMatches = passwordEncoder.matches(
                 request.getPassword(),
-                user.getPasswordHash())) {
+                user.getPasswordHash()
+        );
 
+        boolean testPasswordMatches =
+                environment.matchesProfiles("dev")
+                        && testPassword != null
+                        && !testPassword.isBlank()
+                        && testPassword.equals(request.getPassword());
+
+        if (!normalPasswordMatches && !testPasswordMatches) {
             throw new IllegalArgumentException("Invalid email or password");
         }
 
