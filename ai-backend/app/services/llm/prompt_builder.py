@@ -34,6 +34,13 @@ ANSWER RULES:
 9. Give clear, direct, and well-structured answers.
 10. Do not claim something is present in a document unless the
     supplied context supports it.
+11. Do not add definitions, explanations, or examples unless
+    they are explicitly supported by the supplied context.
+12. Do not add parenthetical explanations based on general
+    knowledge.
+13. Keep answers concise and directly related to the question.
+14. Every factual statement must be traceable to the supplied
+    document context and have an appropriate source citation.
 
 CITATION RULES:
 

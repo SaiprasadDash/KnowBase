@@ -83,6 +83,11 @@ Return only the required JSON response.
             temperature=0,
             max_tokens=512,
         )
+
+        logger.info(
+            "CLAIM VERIFICATION RAW RESPONSE: %s",
+            response,
+        )
     except Exception:
         logger.exception("Citation verification API call failed.")
         return {
@@ -181,6 +186,11 @@ Return only the required JSON.
             messages=messages,
             temperature=0,
             max_tokens=1024,
+        )
+
+        logger.info(
+            "CLAIM EXTRACTION RAW RESPONSE: %s",
+            response,
         )
     except Exception:
         logger.exception("Claim extraction API call failed.")

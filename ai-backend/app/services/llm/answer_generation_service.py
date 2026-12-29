@@ -51,6 +51,14 @@ def generate_rag_answer(
         chunk_type=chunk_type,
     )
 
+    logger.info(
+        "ANSWER DEBUG | tenant_id=%s | user_id=%s | roles=%s | retrieved_chunks=%d",
+        tenant_id,
+        user_id,
+        roles,
+        len(retrieved_chunks),
+    )
+
     # 2. Handle empty retrieval
     if not retrieved_chunks:
         return {
@@ -63,6 +71,12 @@ def generate_rag_answer(
 
     # 3. Build context and preserve source references
     context, sources = build_context(retrieved_chunks)
+
+    logger.info(
+        "ANSWER DEBUG | context_length=%d | sources=%d",
+        len(context),
+        len(sources),
+    )
 
     if not context or not sources:
         return {
