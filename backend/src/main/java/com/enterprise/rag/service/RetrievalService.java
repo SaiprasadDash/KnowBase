@@ -7,6 +7,8 @@ import com.enterprise.rag.dto.RetrievalResponseDTO;
 import com.enterprise.rag.entity.User;
 import com.enterprise.rag.repository.UserRepository;
 
+import lombok.RequiredArgsConstructor;
+
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -16,18 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class RetrievalService {
 
     private final RetrievalClient retrievalClient;
     private final UserRepository userRepository;
-
-    public RetrievalService(
-            RetrievalClient retrievalClient,
-            UserRepository userRepository) {
-
-        this.retrievalClient = retrievalClient;
-        this.userRepository = userRepository;
-    }
 
     @Transactional(readOnly = true)
     public RetrievalResponseDTO search(
@@ -36,8 +31,7 @@ public class RetrievalService {
             Integer candidateLimit,
             String chunkType) {
 
-        Authentication authentication =
-                SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
         if (authentication == null
                 || !authentication.isAuthenticated()
@@ -49,8 +43,7 @@ public class RetrievalService {
         String email = authentication.getName();
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new AccessDeniedException("Authenticated user not found."));
+                .orElseThrow(() -> new AccessDeniedException("Authenticated user not found."));
 
         if (!Boolean.TRUE.equals(user.getActive())) {
             throw new AccessDeniedException("User account is inactive.");
@@ -72,8 +65,7 @@ public class RetrievalService {
                 query,
                 topK != null ? topK : 5,
                 candidateLimit != null ? candidateLimit : 20,
-                chunkType
-        );
+                chunkType);
 
         return retrievalClient.search(request);
     }
