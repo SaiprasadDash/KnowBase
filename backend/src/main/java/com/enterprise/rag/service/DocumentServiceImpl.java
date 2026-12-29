@@ -14,6 +14,8 @@ import com.enterprise.rag.dto.DocumentVersionResponseDTO;
 import com.enterprise.rag.entity.DocumentVersion;
 import com.enterprise.rag.repository.DocumentVersionRepository;
 import com.enterprise.rag.client.DocumentProcessingClient;
+import com.enterprise.rag.repository.DocumentAccessRepository;
+import org.springframework.security.access.AccessDeniedException;
 
 import lombok.RequiredArgsConstructor;
 
@@ -48,6 +50,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final UserRepository userRepository;
     private final DocumentVersionRepository documentVersionRepository;
     private final DocumentProcessingClient documentProcessingClient;
+    private final DocumentAccessRepository documentAccessRepository;
 
     private static final Tika tika = new Tika();
 
@@ -169,10 +172,12 @@ public class DocumentServiceImpl implements DocumentService {
     @Override
     public List<DocumentResponseDTO> getAllDocuments() {
 
-        UUID tenantId = getCurrentUser().getTenantId();
+        User currentUser = getCurrentUser();
 
-        return documentRepository
-                .findAllByTenantIdAndStatusNot(tenantId, "DELETED")
+        return documentAccessRepository
+                .findAccessibleDocuments(
+                        currentUser.getTenantId(),
+                        currentUser.getId())
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
@@ -182,6 +187,7 @@ public class DocumentServiceImpl implements DocumentService {
     public DocumentResponseDTO getDocumentById(UUID id) {
 
         UUID tenantId = getCurrentUser().getTenantId();
+        requireDocumentPermission(id, "READ");
 
         Document document = documentRepository
                 .findByIdAndTenantIdAndStatusNot(id, tenantId, "DELETED")
@@ -194,6 +200,7 @@ public class DocumentServiceImpl implements DocumentService {
     public byte[] downloadDocument(UUID id) {
 
         UUID tenantId = getCurrentUser().getTenantId();
+        requireDocumentPermission(id, "READ");
 
         Document document = documentRepository
                 .findByIdAndTenantIdAndStatusNot(id, tenantId, "DELETED")
@@ -217,6 +224,8 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public DocumentDeleteResponseDTO deleteDocument(UUID id) {
+
+        requireDocumentPermission(id, "MANAGE");
 
         // Get authenticated user's tenant
         UUID tenantId = getCurrentUser().getTenantId();
@@ -251,6 +260,7 @@ public class DocumentServiceImpl implements DocumentService {
     public List<DocumentVersionResponseDTO> getDocumentVersions(UUID documentId) {
 
         UUID tenantId = getCurrentUser().getTenantId();
+        requireDocumentPermission(documentId, "READ");
 
         // Verify that the document belongs to the current tenant
         documentRepository
@@ -280,6 +290,8 @@ public class DocumentServiceImpl implements DocumentService {
     @Transactional
     public DocumentVersionResponseDTO uploadNewVersion(
             UUID documentId, MultipartFile file) {
+
+        requireDocumentPermission(documentId, "WRITE");
 
         // 1. Validate the uploaded file
         if (file == null || file.isEmpty()) {
@@ -420,8 +432,30 @@ public class DocumentServiceImpl implements DocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
+    private void requireDocumentPermission(
+            UUID documentId,
+            String requiredPermission) {
+
+        User currentUser = getCurrentUser();
+
+        boolean hasPermission =
+                documentAccessRepository.hasDocumentPermission(
+                        documentId,
+                        currentUser.getTenantId(),
+                        currentUser.getId(),
+                        requiredPermission
+                );
+
+        if (!hasPermission) {
+            throw new AccessDeniedException(
+                    "You do not have permission to perform this operation");
+        }
+    }
+
     @Override
     public byte[] downloadDocumentVersion(UUID documentId, Integer versionNumber) {
+
+        requireDocumentPermission(documentId, "READ");
 
         // 1. Get authenticated user's tenant
         UUID tenantId = getCurrentUser().getTenantId();
