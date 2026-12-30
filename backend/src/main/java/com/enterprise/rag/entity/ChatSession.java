@@ -1,4 +1,3 @@
-
 package com.enterprise.rag.entity;
 
 import jakarta.persistence.*;

@@ -11,4 +11,6 @@ public interface MessageCitationRepository extends JpaRepository<MessageCitation
 
     // Retrieve all citations associated with a particular assistant message.
     List<MessageCitation> findAllByMessageId(UUID messageId);
+    boolean existsByMessageIdAndChunkId(UUID messageId, UUID chunkId);
+
 }

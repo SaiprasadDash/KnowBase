@@ -2,6 +2,8 @@
 package com.enterprise.rag.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -39,6 +41,7 @@ public class ChatMessage {
     @Column(name = "latency_ms")
     private Integer latencyMs;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private String metadata;
 
