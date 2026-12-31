@@ -30,6 +30,8 @@ class CitationDocument(BaseModel):
 class AnswerCitation(BaseModel):
     source_id: str
     chunk_content_id: UUID
+    quoted_text: str | None = None
+    relevance_score: float | None = None
     documents: list[CitationDocument] = Field(default_factory=list)
 
 

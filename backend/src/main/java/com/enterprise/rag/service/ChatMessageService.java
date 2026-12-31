@@ -13,9 +13,9 @@ import com.enterprise.rag.repository.ChatMessageRepository;
 import com.enterprise.rag.repository.ChatSessionRepository;
 import com.enterprise.rag.repository.MessageCitationRepository;
 import com.enterprise.rag.repository.UserRepository;
-
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
-
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -34,6 +34,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional
 public class ChatMessageService {
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private final ChatMessageRepository chatMessageRepository;
     private final ChatSessionRepository chatSessionRepository;
@@ -83,7 +86,9 @@ public class ChatMessageService {
         assistantMessage.setLatencyMs(answer.latencyMs());
 
         ChatMessage savedAssistant =
-                chatMessageRepository.save(assistantMessage);
+                chatMessageRepository.saveAndFlush(assistantMessage);
+
+        chatMessageRepository.refresh(savedAssistant);
 
         // 4. Persist citations.
         saveCitations(savedAssistant.getId(), answer.citations());

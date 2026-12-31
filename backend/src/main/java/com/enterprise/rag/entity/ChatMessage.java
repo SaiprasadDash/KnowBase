@@ -2,6 +2,7 @@
 package com.enterprise.rag.entity;
 
 import jakarta.persistence.*;
+import lombok.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import lombok.Getter;
@@ -45,6 +46,7 @@ public class ChatMessage {
     @Column(columnDefinition = "jsonb")
     private String metadata;
 
+    @Generated
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 }
