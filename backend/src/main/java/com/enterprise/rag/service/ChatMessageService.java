@@ -149,7 +149,7 @@ public class ChatMessageService {
                 messageCitation.setCitationNumber(citationNumber);
                 messageCitation.setPageNumber(document.pageNumber());
 
-                messageCitationRepository.save(messageCitation);
+                messageCitationRepository.saveAndFlush(messageCitation);
             }
         }
     }
@@ -207,25 +207,25 @@ public class ChatMessageService {
 
         return jdbcTemplate.query(
                 """
-                SELECT
-                    mc.id,
-                    mc.citation_number,
-                    mc.chunk_id,
-                    d.title AS document_title,
-                    d.file_name,
-                    dc.chunk_index,
-                    mc.page_number,
-                    mc.quoted_text,
-                    mc.relevance_score
-                FROM message_citations mc
-                JOIN document_chunks dc
-                    ON dc.id = mc.chunk_id
-                JOIN document_versions dv
-                    ON dv.id = dc.document_version_id
-                JOIN documents d
-                    ON d.id = dv.document_id
-                WHERE mc.message_id = ?
-                ORDER BY mc.citation_number
+                    SELECT
+                        mc.id,
+                        mc.citation_number,
+                        mc.chunk_id,
+                        d.title AS document_title,
+                        d.file_name,
+                        dvc.chunk_index,
+                        mc.page_number,
+                        mc.quoted_text,
+                        mc.relevance_score
+                    FROM message_citations mc
+                    JOIN document_version_chunks dvc
+                        ON dvc.id = mc.chunk_id
+                    JOIN document_versions dv
+                        ON dv.id = dvc.document_version_id
+                    JOIN documents d
+                        ON d.id = dv.document_id
+                    WHERE mc.message_id = ?
+                    ORDER BY mc.citation_number
                 """,
                 (rs, rowNum) -> new MessageCitationResponseDTO(
                         rs.getObject("id", UUID.class),
