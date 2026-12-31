@@ -46,6 +46,7 @@ from app.services.llm.groq_service import generate_chat_completion
 logger = logging.getLogger(__name__)
 
 
+
 def verify_claim_against_source(
     claim: str,
     source_content: str,
@@ -78,16 +79,19 @@ Return only the required JSON response.
     ]
 
     try:
-        response = generate_chat_completion(
+        llm_response = generate_chat_completion(
             messages=messages,
             temperature=0,
             max_tokens=512,
         )
 
+        response = llm_response["content"]
+
         logger.info(
             "CLAIM VERIFICATION RAW RESPONSE: %s",
             response,
         )
+
     except Exception:
         logger.exception("Citation verification API call failed.")
         return {
@@ -119,12 +123,16 @@ Return only the required JSON response.
         }
 
     except (json.JSONDecodeError, ValueError) as exc:
-        logger.warning("Invalid citation verification response.")
+        logger.warning(
+            "Invalid citation verification response: %s",
+            exc,
+        )
         return {
             "status": "VERIFICATION_ERROR",
             "supported": False,
             "reason": "Invalid citation verification response.",
         }
+
 
 
 
@@ -157,6 +165,7 @@ OUTPUT FORMAT:
 """
 
 
+
 def extract_claims_with_citations(answer: str) -> list[dict]:
     """
     Extract individual factual claims and their cited source IDs.
@@ -182,16 +191,19 @@ Return only the required JSON.
     ]
 
     try:
-        response = generate_chat_completion(
+        llm_response = generate_chat_completion(
             messages=messages,
             temperature=0,
             max_tokens=1024,
         )
 
+        response = llm_response["content"]
+
         logger.info(
             "CLAIM EXTRACTION RAW RESPONSE: %s",
             response,
         )
+
     except Exception:
         logger.exception("Claim extraction API call failed.")
         return []
@@ -211,14 +223,19 @@ Return only the required JSON.
             if not isinstance(item, dict):
                 raise ValueError("Each claim must be an object.")
 
-            if not isinstance(item.get("claim"), str) or not item["claim"].strip():
+            if (
+                not isinstance(item.get("claim"), str)
+                or not item["claim"].strip()
+            ):
                 raise ValueError("Invalid claim text.")
 
             if not isinstance(item.get("source_ids"), list):
                 raise ValueError("Source IDs must be a list.")
 
             if not item["source_ids"]:
-                raise ValueError("Every factual claim must have at least one source.")
+                raise ValueError(
+                    "Every factual claim must have at least one source."
+                )
 
             if not all(
                 isinstance(source_id, str)
@@ -235,6 +252,7 @@ Return only the required JSON.
     except (json.JSONDecodeError, ValueError) as exc:
         logger.warning("Claim extraction failed: %s", exc)
         return []
+
 
 
 def verify_answer_citations(

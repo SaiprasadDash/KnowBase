@@ -33,9 +33,16 @@ class AnswerCitation(BaseModel):
     documents: list[CitationDocument] = Field(default_factory=list)
 
 
+
 class AnswerGenerationResponse(BaseModel):
     query: str
     answer: str
     abstained: bool
     total_sources: int
     citations: list[AnswerCitation] = Field(default_factory=list)
+
+    model_name: str | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    latency_ms: int | None = None
+

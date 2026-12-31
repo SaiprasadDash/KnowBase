@@ -35,6 +35,13 @@ def build_context(chunks: list[dict]) -> tuple[str, list[dict]]:
             "source_id": source_id,
             "chunk_content_id": chunk["chunk_content_id"],
             "content": chunk["content"],
+
+            # Original retrieved chunk text for citation display
+            "quoted_text": chunk["content"],
+
+            # Final cross-encoder relevance score
+            "relevance_score": chunk.get("reranker_score"),
+
             "documents": source_documents,
         })
 

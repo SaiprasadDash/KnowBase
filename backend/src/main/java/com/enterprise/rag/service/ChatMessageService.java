@@ -71,11 +71,16 @@ public class ChatMessageService {
                         request.chunkType()
                 );
 
-        // 3. Save the assistant's response.
+        // 3. Save the assistant's response and LLM metadata.
         ChatMessage assistantMessage = new ChatMessage();
         assistantMessage.setSessionId(sessionId);
         assistantMessage.setRole("ASSISTANT");
         assistantMessage.setContent(answer.answer());
+
+        assistantMessage.setModelName(answer.modelName());
+        assistantMessage.setPromptTokens(answer.promptTokens());
+        assistantMessage.setCompletionTokens(answer.completionTokens());
+        assistantMessage.setLatencyMs(answer.latencyMs());
 
         ChatMessage savedAssistant =
                 chatMessageRepository.save(assistantMessage);
@@ -148,6 +153,9 @@ public class ChatMessageService {
                 messageCitation.setChunkId(chunkId);
                 messageCitation.setCitationNumber(citationNumber);
                 messageCitation.setPageNumber(document.pageNumber());
+
+                messageCitation.setQuotedText(citation.quotedText());
+                messageCitation.setRelevanceScore(citation.relevanceScore());
 
                 messageCitationRepository.saveAndFlush(messageCitation);
             }

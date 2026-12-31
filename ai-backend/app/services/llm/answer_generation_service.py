@@ -1,6 +1,7 @@
 
 import re
 import logging
+import time
 
 from sqlalchemy.orm import Session
 from uuid import UUID
@@ -37,7 +38,35 @@ def generate_rag_answer(
     """
     Retrieve authorized document chunks and generate
     a grounded answer using Groq.
+
+    Latency measures the complete RAG answer-generation
+    pipeline, including retrieval and citation verification.
     """
+
+    start_time = time.perf_counter()
+
+    model_name = None
+    prompt_tokens = None
+    completion_tokens = None
+
+    def build_response(
+        answer: str,
+        abstained: bool,
+        citations: list,
+    ) -> dict:
+        return {
+            "query": query,
+            "answer": answer,
+            "abstained": abstained,
+            "total_sources": len(citations),
+            "citations": citations,
+            "model_name": model_name,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "latency_ms": round(
+                (time.perf_counter() - start_time) * 1000
+            ),
+        }
 
     # 1. Retrieve relevant authorized chunks
     retrieved_chunks = retrieve_hybrid_chunks(
@@ -61,13 +90,11 @@ def generate_rag_answer(
 
     # 2. Handle empty retrieval
     if not retrieved_chunks:
-        return {
-            "query": query,
-            "answer": ABSTENTION_MESSAGE,
-            "abstained": True,
-            "total_sources": 0,
-            "citations": [],
-        }
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
 
     # 3. Build context and preserve source references
     context, sources = build_context(retrieved_chunks)
@@ -79,13 +106,11 @@ def generate_rag_answer(
     )
 
     if not context or not sources:
-        return {
-            "query": query,
-            "answer": ABSTENTION_MESSAGE,
-            "abstained": True,
-            "total_sources": 0,
-            "citations": [],
-        }
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
 
     # 4. Construct grounded prompt
     messages = build_rag_messages(
@@ -94,11 +119,17 @@ def generate_rag_answer(
     )
 
     # 5. Generate answer using Groq
-    answer = generate_chat_completion(
+    llm_response = generate_chat_completion(
         messages=messages,
         temperature=0.2,
         max_tokens=2048,
-    ).strip()
+    )
+
+    answer = llm_response["content"].strip()
+
+    model_name = llm_response["model_name"]
+    prompt_tokens = llm_response["prompt_tokens"]
+    completion_tokens = llm_response["completion_tokens"]
 
     if not answer:
         raise RuntimeError("Groq returned an empty answer.")
@@ -128,26 +159,22 @@ def generate_rag_answer(
             sorted(unknown_source_ids),
         )
 
-        return {
-            "query": query,
-            "answer": ABSTENTION_MESSAGE,
-            "abstained": True,
-            "total_sources": 0,
-            "citations": [],
-        }
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
 
     # 7. Detect abstention
     if (
         ABSTENTION_MESSAGE.lower() in answer.lower()
         or not cited_source_ids
     ):
-        return {
-            "query": query,
-            "answer": ABSTENTION_MESSAGE,
-            "abstained": True,
-            "total_sources": 0,
-            "citations": [],
-        }
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
 
     # 8. Verify factual claims against cited source content
     verification = verify_answer_citations(
@@ -164,16 +191,13 @@ def generate_rag_answer(
             verification["reason"],
         )
 
-        return {
-            "query": query,
-            "answer": ABSTENTION_MESSAGE,
-            "abstained": True,
-            "total_sources": 0,
-            "citations": [],
-        }
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
 
     # 9. Build citations using backend-owned metadata
-    # Collect only sources that support verified claims.
     verified_source_ids = {
         source_id
         for claim in verification["verified_claims"]
@@ -188,10 +212,8 @@ def generate_rag_answer(
         )
     ]
 
-    return {
-        "query": query,
-        "answer": answer,
-        "abstained": False,
-        "total_sources": len(citations),
-        "citations": citations,
-    }
+    return build_response(
+        answer=answer,
+        abstained=False,
+        citations=citations,
+    )

@@ -11,38 +11,63 @@ public record AnswerGenerationResponseDTO(
         String answer,
         boolean abstained,
 
-        @JsonProperty("total_sources") Integer totalSources,
+        @JsonProperty("total_sources")
+        Integer totalSources,
 
-        List<AnswerCitationDTO> citations
+        List<AnswerCitationDTO> citations,
+
+        @JsonProperty("model_name")
+        String modelName,
+
+        @JsonProperty("prompt_tokens")
+        Integer promptTokens,
+
+        @JsonProperty("completion_tokens")
+        Integer completionTokens,
+
+        @JsonProperty("latency_ms")
+        Integer latencyMs
 
 ) {
 
     public record AnswerCitationDTO(
+            @JsonProperty("source_id")
+            String sourceId,
 
-            @JsonProperty("source_id") String sourceId,
+            @JsonProperty("chunk_content_id")
+            UUID chunkContentId,
 
-            @JsonProperty("chunk_content_id") UUID chunkContentId,
+            @JsonProperty("quoted_text")
+            String quotedText,
+
+            @JsonProperty("relevance_score")
+            Double relevanceScore,
 
             List<CitationDocumentDTO> documents
-
-    ) {
-    }
+    ) {}
 
     public record CitationDocumentDTO(
 
-            @JsonProperty("document_id") UUID documentId,
+            @JsonProperty("document_id")
+            UUID documentId,
 
-            @JsonProperty("version_id") UUID versionId,
+            @JsonProperty("version_id")
+            UUID versionId,
 
-            @JsonProperty("version_number") Integer versionNumber,
+            @JsonProperty("version_number")
+            Integer versionNumber,
 
-            @JsonProperty("document_title") String documentTitle,
+            @JsonProperty("document_title")
+            String documentTitle,
 
-            @JsonProperty("file_name") String fileName,
+            @JsonProperty("file_name")
+            String fileName,
 
-            @JsonProperty("chunk_index") Integer chunkIndex,
+            @JsonProperty("chunk_index")
+            Integer chunkIndex,
 
-            @JsonProperty("page_number") Integer pageNumber
+            @JsonProperty("page_number")
+            Integer pageNumber
 
     ) {
     }
