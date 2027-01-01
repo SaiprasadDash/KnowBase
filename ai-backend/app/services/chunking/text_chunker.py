@@ -1,21 +1,45 @@
 
 import re
+import textwrap
 
 
 def _chunk_plain_text(text: str, chunk_size: int, overlap: int):
-    chunks = []
+    # Matches numbered headings such as "8. Information Security & Data Privacy"
+    heading_pattern = r"\d{1,2}\. [A-Z][^:.]{3,80}"
 
-    start = 0
+    lines = []
+    for line in text.splitlines():
+        lines.extend(textwrap.wrap(line.strip(), chunk_size // 2))
 
-    while start < len(text):
-        end = start + chunk_size
+    chunks, current, heading = [], [], ""
 
-        chunk = text[start:end].strip()
+    for line in lines:
+        is_heading = re.fullmatch(heading_pattern, line)
+        too_big = len("\n".join(current + [line])) > chunk_size
 
-        if chunk:
-            chunks.append(chunk)
+        if current and (is_heading or too_big):
+            chunks.append("\n".join(current))
+            tail = []
 
-        start += chunk_size - overlap
+            # Overlap whole lines, only inside the same section.
+            if not is_heading:
+                for previous in reversed(current):
+                    if len("\n".join([previous] + tail)) > overlap:
+                        break
+                    tail.insert(0, previous)
+
+                if heading and heading not in tail:
+                    tail.insert(0, heading)
+
+            current = tail
+
+        if is_heading:
+            heading = line
+
+        current.append(line)
+
+    if current:
+        chunks.append("\n".join(current))
 
     return chunks
 
