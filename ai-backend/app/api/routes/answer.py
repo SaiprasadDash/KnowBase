@@ -44,6 +44,10 @@ def generate_answer(
             top_k=request.top_k,
             candidate_limit=request.candidate_limit,
             chunk_type=request.chunk_type,
+            conversation_history=[
+                message.model_dump()
+                for message in request.conversation_history
+            ],
         )
 
         return AnswerGenerationResponse(**result)

@@ -11,4 +11,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
 
     // Retrieve all messages in a chat session, oldest first.
     List<ChatMessage> findAllBySessionIdOrderByCreatedAtAsc(UUID sessionId);
+
+    // Retrieve the 10 most recent messages, newest first.
+    List<ChatMessage> findTop10BySessionIdOrderByCreatedAtDesc(UUID sessionId);
 }

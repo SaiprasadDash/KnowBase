@@ -13,10 +13,12 @@ import com.enterprise.rag.repository.ChatMessageRepository;
 import com.enterprise.rag.repository.ChatSessionRepository;
 import com.enterprise.rag.repository.MessageCitationRepository;
 import com.enterprise.rag.repository.UserRepository;
+import com.enterprise.rag.dto.ConversationMessageDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
+
 
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,7 +59,31 @@ public class ChatMessageService {
             throw new IllegalStateException("Chat session is not active");
         }
 
-        // 1. Save the user's message.
+        // 1. Retrieve previous conversation history before saving the current message.
+        List<ChatMessage> previousMessages =
+                chatMessageRepository
+                        .findTop10BySessionIdOrderByCreatedAtDesc(sessionId);
+
+        List<ConversationMessageDTO> conversationHistory = new ArrayList<>();
+
+        for (ChatMessage message : previousMessages) {
+
+            if ("USER".equals(message.getRole())
+                    || "ASSISTANT".equals(message.getRole())) {
+
+                conversationHistory.add(
+                        new ConversationMessageDTO(
+                                message.getRole(),
+                                message.getContent()
+                        )
+                );
+            }
+        }
+
+        // Database returns newest first; AI needs chronological order.
+        java.util.Collections.reverse(conversationHistory);
+
+        // 2. Save the current user's message.
         ChatMessage userMessage = new ChatMessage();
         userMessage.setSessionId(sessionId);
         userMessage.setRole("USER");
@@ -71,7 +97,8 @@ public class ChatMessageService {
                         request.content(),
                         request.topK(),
                         request.candidateLimit(),
-                        request.chunkType()
+                        request.chunkType(),
+                        conversationHistory
                 );
 
         // 3. Save the assistant's response and LLM metadata.

@@ -3,6 +3,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+class ConversationMessage(BaseModel):
+    role: str
+    content: str
 
 class AnswerGenerationRequest(BaseModel):
     tenant_id: UUID
@@ -15,6 +18,8 @@ class AnswerGenerationRequest(BaseModel):
     candidate_limit: int = Field(default=20, ge=1, le=100)
 
     chunk_type: str | None = None
+
+    conversation_history: list[ConversationMessage] = Field(default_factory=list)
 
 
 class CitationDocument(BaseModel):
