@@ -25,6 +25,84 @@ ABSTENTION_MESSAGE = (
 )
 
 
+def remove_rejected_sentences(
+    answer: str,
+    rejected_sentences: list[dict],
+) -> str:
+    """
+    Remove unsupported or unverifiable sentences
+    while preserving the remaining answer formatting.
+    """
+
+    cleaned_answer = answer
+
+    for item in rejected_sentences:
+        sentence = item.get("sentence", "")
+
+        if not isinstance(sentence, str) or not sentence:
+            continue
+
+        # Remove only the first matching occurrence.
+        cleaned_answer = cleaned_answer.replace(
+            sentence,
+            "",
+            1,
+        )
+
+    # Remove empty Markdown list items.
+    cleaned_answer = re.sub(
+        r"(?m)^[ \t]*[-*+][ \t]*$",
+        "",
+        cleaned_answer,
+    )
+
+    cleaned_answer = re.sub(
+        r"(?m)^[ \t]*\d+[.)][ \t]*$",
+        "",
+        cleaned_answer,
+    )
+
+    # Clean excessive blank lines.
+    cleaned_answer = re.sub(
+        r"\n{3,}",
+        "\n\n",
+        cleaned_answer,
+    )
+
+    return cleaned_answer.strip()
+
+
+def split_question(query: str) -> list[str]:
+    """
+    Split a multi-topic question into one search query per topic.
+    Fall back to the original question if splitting fails.
+    """
+
+    try:
+        result = generate_chat_completion(
+            messages=[
+                {"role": "system", "content": (
+                    "Split the question into at most 6 search queries, one per topic. "
+                    'Return only a JSON array of strings, e.g. ["leave policy"].'
+                )},
+                {"role": "user", "content": query},
+            ],
+            temperature=0,
+            max_tokens=1024,
+        )
+
+        parts = json.loads(result["content"])
+        queries = [p for p in parts if isinstance(p, str) and p.strip()][:6]
+
+        logger.info("SUB QUERIES: %s", queries)
+
+        return queries or [query]
+
+    except Exception:
+        logger.warning("Question splitting failed", exc_info=True)
+        return [query]
+
+
 def generate_rag_answer(
     db: Session,
     tenant_id: UUID,
@@ -39,8 +117,13 @@ def generate_rag_answer(
     Retrieve authorized document chunks and generate
     a grounded answer using Groq.
 
-    Latency measures the complete RAG answer-generation
-    pipeline, including retrieval and citation verification.
+    Features:
+    - Hybrid document retrieval.
+    - Context-grounded answer generation.
+    - Citation validation.
+    - Batched claim verification.
+    - Partial-answer retention.
+    - Verified citation metadata.
     """
 
     start_time = time.perf_counter()
@@ -68,17 +151,25 @@ def generate_rag_answer(
             ),
         }
 
-    # 1. Retrieve relevant authorized chunks
-    retrieved_chunks = retrieve_hybrid_chunks(
-        db=db,
-        tenant_id=tenant_id,
-        user_id=user_id,
-        roles=roles,
-        query=query,
-        top_k=top_k,
-        candidate_limit=candidate_limit,
-        chunk_type=chunk_type,
-    )
+    # 1. Retrieve relevant authorized chunks.
+    sub_queries = split_question(query)
+    per_query = top_k if len(sub_queries) == 1 else 3
+    unique = {}
+
+    for sub_query in sub_queries:
+        for chunk in retrieve_hybrid_chunks(
+            db=db,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            roles=roles,
+            query=sub_query,
+            top_k=per_query,
+            candidate_limit=candidate_limit,
+            chunk_type=chunk_type,
+        ):
+            unique.setdefault(chunk["chunk_content_id"], chunk)
+
+    retrieved_chunks = list(unique.values())
 
     logger.info(
         "ANSWER DEBUG | tenant_id=%s | user_id=%s | roles=%s | retrieved_chunks=%d",
@@ -88,7 +179,7 @@ def generate_rag_answer(
         len(retrieved_chunks),
     )
 
-    # 2. Handle empty retrieval
+    # 2. Handle empty retrieval.
     if not retrieved_chunks:
         return build_response(
             answer=ABSTENTION_MESSAGE,
@@ -96,7 +187,7 @@ def generate_rag_answer(
             citations=[],
         )
 
-    # 3. Build context and preserve source references
+    # 3. Build context and preserve source references.
     context, sources = build_context(retrieved_chunks)
 
     logger.info(
@@ -112,20 +203,39 @@ def generate_rag_answer(
             citations=[],
         )
 
-    # 4. Construct grounded prompt
+    # 4. Construct grounded prompt.
     messages = build_rag_messages(
         query=query,
         context=context,
     )
 
-    # 5. Generate answer using Groq
+    # 5. Generate answer using Groq.
+    answer_llm_start = time.perf_counter()
+
     llm_response = generate_chat_completion(
         messages=messages,
         temperature=0.2,
         max_tokens=2048,
     )
 
+    answer_llm_time = (
+        time.perf_counter() - answer_llm_start
+    ) * 1000
+
+    logger.info(
+        "LLM ANSWER GENERATION TIME: %.2f ms",
+        answer_llm_time,
+    )
+
     answer = llm_response["content"].strip()
+
+    answer = re.sub(r"【(S\d+)[^】]*】", r"[\1]", answer)
+
+    answer = re.sub(
+        r"([.!?])[ \t]*((?:\[S\d+\][ \t]*)*\[S\d+\])",
+        r" \2\1",
+        answer,
+    )
 
     model_name = llm_response["model_name"]
     prompt_tokens = llm_response["prompt_tokens"]
@@ -134,10 +244,13 @@ def generate_rag_answer(
     if not answer:
         raise RuntimeError("Groq returned an empty answer.")
 
-    # 6. Validate source references
+    # 6. Validate source references.
     citation_pattern = r"\[(S\d+)\]|【(S\d+)】"
 
-    matches = re.findall(citation_pattern, answer)
+    matches = re.findall(
+        citation_pattern,
+        answer,
+    )
 
     cited_source_ids = {
         source_id
@@ -151,7 +264,9 @@ def generate_rag_answer(
         for source in sources
     }
 
-    unknown_source_ids = cited_source_ids - set(source_lookup)
+    unknown_source_ids = (
+        cited_source_ids - set(source_lookup)
+    )
 
     if unknown_source_ids:
         logger.warning(
@@ -165,7 +280,7 @@ def generate_rag_answer(
             citations=[],
         )
 
-    # 7. Detect abstention
+    # 7. Detect abstention.
     if (
         ABSTENTION_MESSAGE.lower() in answer.lower()
         or not cited_source_ids
@@ -176,19 +291,43 @@ def generate_rag_answer(
             citations=[],
         )
 
-    # 8. Verify factual claims against cited source content
+    # 8. Verify factual claims against cited source content.
+    verification_start = time.perf_counter()
+
     verification = verify_answer_citations(
         answer=answer,
         sources=[
             source_lookup[source_id]
-            for source_id in cited_source_ids
+            for source_id in sorted(
+                cited_source_ids,
+                key=lambda value: int(value[1:]),
+            )
         ],
     )
 
-    if not verification["verified"]:
+    verification_time = (
+        time.perf_counter() - verification_start
+    ) * 1000
+
+    logger.info(
+        "TOTAL CITATION VERIFICATION TIME: %.2f ms",
+        verification_time,
+    )
+
+    supported_sentences = verification.get(
+        "supported_sentences",
+        [],
+    )
+
+    rejected_sentences = verification.get(
+        "rejected_sentences",
+        [],
+    )
+
+    if not supported_sentences:
         logger.warning(
-            "Answer citation verification failed: %s",
-            verification["reason"],
+            "No supported sentences remain after verification: %s",
+            verification.get("reason"),
         )
 
         return build_response(
@@ -197,23 +336,80 @@ def generate_rag_answer(
             citations=[],
         )
 
-    # 9. Build citations using backend-owned metadata
+    # 9. Remove unsupported and unverifiable sentences.
+    final_answer = remove_rejected_sentences(
+        answer=answer,
+        rejected_sentences=rejected_sentences,
+    )
+
+    if not final_answer:
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
+
+    # 10. Collect sources supporting retained sentences.
     verified_source_ids = {
         source_id
-        for claim in verification["verified_claims"]
-        for source_id in claim["source_ids"]
+        for sentence in supported_sentences
+        for source_id in sentence["source_ids"]
     }
 
+    # Remove citation markers that do not belong to
+    # the verified supporting sources.
+    def keep_verified_citation(match):
+        source_id = match.group(1) or match.group(2)
+
+        if source_id in verified_source_ids:
+            return match.group(0)
+
+        return ""
+
+    final_answer = re.sub(
+        citation_pattern,
+        keep_verified_citation,
+        final_answer,
+    )
+
+    # 11. Collect citation IDs actually retained in the answer.
+    final_cited_source_ids = {
+        source_id
+        for match in re.findall(
+            citation_pattern,
+            final_answer,
+        )
+        for source_id in match
+        if source_id
+    }
+
+    # 12. Build citations using backend-owned metadata.
     citations = [
         source_lookup[source_id]
         for source_id in sorted(
-            verified_source_ids,
+            final_cited_source_ids,
             key=lambda value: int(value[1:]),
         )
     ]
 
+    if not citations:
+        return build_response(
+            answer=ABSTENTION_MESSAGE,
+            abstained=True,
+            citations=[],
+        )
+
+    logger.info(
+        "ANSWER VERIFICATION COMPLETE | "
+        "supported_sentences=%d | rejected_sentences=%d | "
+        "verified_sources=%d",
+        len(supported_sentences),
+        len(rejected_sentences),
+        len(citations),
+    )
+
     return build_response(
-        answer=answer,
+        answer=final_answer,
         abstained=False,
         citations=citations,
     )

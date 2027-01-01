@@ -88,7 +88,7 @@ public class ChatMessageService {
         ChatMessage savedAssistant =
                 chatMessageRepository.saveAndFlush(assistantMessage);
 
-        chatMessageRepository.refresh(savedAssistant);
+        entityManager.refresh(savedAssistant);
 
         // 4. Persist citations.
         saveCitations(savedAssistant.getId(), answer.citations());
