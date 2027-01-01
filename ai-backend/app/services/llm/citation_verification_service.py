@@ -7,7 +7,7 @@ from app.services.llm.groq_service import generate_chat_completion
 
 logger = logging.getLogger(__name__)
 
-CLAIM_VERIFICATION_BATCH_SIZE = 10
+CLAIM_VERIFICATION_BATCH_SIZE = 30
 
 CITATION_VERIFICATION_SYSTEM_PROMPT = """
 You are a strict factual claim verification system.
@@ -164,7 +164,8 @@ Return only the required JSON.
         llm_response = generate_chat_completion(
             messages=messages,
             temperature=0,
-            max_tokens=2048,
+            max_tokens=4096,
+            reasoning_effort="low",
         )
 
         response = llm_response["content"]

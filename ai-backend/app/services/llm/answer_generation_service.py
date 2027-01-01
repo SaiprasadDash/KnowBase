@@ -2,6 +2,7 @@
 import re
 import logging
 import time
+import json
 
 from sqlalchemy.orm import Session
 from uuid import UUID
@@ -9,6 +10,8 @@ from uuid import UUID
 from app.services.retrieval.hybrid_retrieval_service import (
     retrieve_hybrid_chunks,
 )
+
+from app.services.retrieval.reranker_service import rerank_chunks
 
 from app.services.llm.context_builder import build_context
 from app.services.llm.prompt_builder import build_rag_messages
@@ -170,6 +173,14 @@ def generate_rag_answer(
             unique.setdefault(chunk["chunk_content_id"], chunk)
 
     retrieved_chunks = list(unique.values())
+
+    # Globally rerank chunks against the original user question.
+    if len(sub_queries) > 1 and retrieved_chunks:
+        retrieved_chunks = rerank_chunks(
+            query=query,
+            chunks=retrieved_chunks,
+            top_k=top_k,
+        )
 
     logger.info(
         "ANSWER DEBUG | tenant_id=%s | user_id=%s | roles=%s | retrieved_chunks=%d",

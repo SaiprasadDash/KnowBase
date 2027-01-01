@@ -10,13 +10,13 @@ def build_context(chunks: list[dict]) -> tuple[str, list[dict]]:
     context_sections = []
     sources = []
 
-    for index, chunk in enumerate(chunks, start=1):
-        source_id = f"S{index}"
-
+    for chunk in chunks:
         document_mappings = chunk.get("document_mappings", [])
 
         if not document_mappings:
             continue
+
+        source_id = f"S{len(sources) + 1}"
 
         source_documents = []
 

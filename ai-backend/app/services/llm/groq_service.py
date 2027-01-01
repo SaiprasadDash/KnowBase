@@ -19,6 +19,7 @@ def generate_chat_completion(
     messages: list[dict[str, str]],
     temperature: float = 0.2,
     max_tokens: int = 1024,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """
     Generate a response using Groq and return
@@ -27,11 +28,14 @@ def generate_chat_completion(
 
     client = get_groq_client()
 
+    extra = {"reasoning_effort": reasoning_effort} if reasoning_effort else {}
+
     response = client.chat.completions.create(
         model=settings.GROQ_MODEL,
         messages=messages,
         temperature=temperature,
         max_tokens=max_tokens,
+        **extra,
     )
 
     choice = response.choices[0]
