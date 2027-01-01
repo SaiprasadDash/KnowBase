@@ -1,4 +1,3 @@
-
 package com.enterprise.rag.controller;
 
 import com.enterprise.rag.dto.AnswerGenerationApiRequestDTO;
@@ -23,11 +22,14 @@ public class AnswerController {
     public ResponseEntity<AnswerGenerationResponseDTO> generateAnswer(
             @RequestBody AnswerGenerationApiRequestDTO request) {
 
-        AnswerGenerationResponseDTO response = answerGenerationService.generateAnswer(
-                request.query(),
-                request.topK(),
-                request.candidateLimit(),
-                request.chunkType());
+        AnswerGenerationResponseDTO response =
+                answerGenerationService.generateAnswer(
+                        request.query(),
+                        request.topK(),
+                        request.candidateLimit(),
+                        request.chunkType(),
+                        java.util.List.of()
+                );
 
         return ResponseEntity.ok(response);
     }
