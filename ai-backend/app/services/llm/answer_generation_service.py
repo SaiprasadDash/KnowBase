@@ -33,7 +33,7 @@ def remove_rejected_sentences(
     rejected_sentences: list[dict],
 ) -> str:
     """
-    Remove unsupported or unverifiable sentences
+    Remove unsupported or unverifiable sentences 
     while preserving the remaining answer formatting.
     """
 
