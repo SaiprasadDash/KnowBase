@@ -8,6 +8,8 @@ import com.enterprise.rag.entity.User;
 import com.enterprise.rag.repository.UserRepository;
 import com.enterprise.rag.security.JwtService;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 
@@ -23,9 +25,10 @@ public class LoginServiceImpl implements LoginService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuditLogService auditLogService;
+    private final HttpServletRequest httpServletRequest;
 
-
-    //TEMP PASSWORD
+    // TEMP PASSWORD
     private final Environment environment;
 
     @Value("${app.auth.test-password:}")
@@ -34,13 +37,44 @@ public class LoginServiceImpl implements LoginService {
     @Override
     public LoginResponseDTO login(LoginRequestDTO request) {
 
+        String ipAddress = httpServletRequest.getRemoteAddr();
+
         // 1. Find user by email
         User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalArgumentException("Invalid email or password"));
+                .orElse(null);
+
+        if (user == null) {
+            auditLogService.log(
+                    null,
+                    null,
+                    "LOGIN_FAILED",
+                    "USER",
+                    null,
+                    "Login failed: invalid credentials",
+                    ipAddress
+            );
+
+            throw new IllegalArgumentException(
+                    "Invalid email or password"
+            );
+        }
 
         // 2. Check whether account is active
         if (!Boolean.TRUE.equals(user.getActive())) {
-            throw new IllegalArgumentException("Account is inactive");
+
+            auditLogService.log(
+                    user.getTenantId(),
+                    user.getId(),
+                    "LOGIN_FAILED_INACTIVE_ACCOUNT",
+                    "USER",
+                    user.getId(),
+                    "Login attempted on an inactive account",
+                    ipAddress
+            );
+
+            throw new IllegalArgumentException(
+                    "Account is inactive"
+            );
         }
 
         // 3. Verify password
@@ -56,13 +90,37 @@ public class LoginServiceImpl implements LoginService {
                         && testPassword.equals(request.getPassword());
 
         if (!normalPasswordMatches && !testPasswordMatches) {
-            throw new IllegalArgumentException("Invalid email or password");
+
+            auditLogService.log(
+                    user.getTenantId(),
+                    user.getId(),
+                    "LOGIN_FAILED",
+                    "USER",
+                    user.getId(),
+                    "Login failed: invalid credentials",
+                    ipAddress
+            );
+
+            throw new IllegalArgumentException(
+                    "Invalid email or password"
+            );
         }
 
         // 4. Generate JWT token
         String token = jwtService.generateToken(user.getEmail());
 
-        // 5. Convert User entity to response DTO
+        // 5. Record successful login
+        auditLogService.log(
+                user.getTenantId(),
+                user.getId(),
+                "LOGIN_SUCCESS",
+                "USER",
+                user.getId(),
+                "User logged in successfully",
+                ipAddress
+        );
+
+        // 6. Convert User entity to response DTO
         UserResponseDTO userResponse = new UserResponseDTO(
                 user.getId(),
                 user.getTenantId(),
@@ -70,13 +128,15 @@ public class LoginServiceImpl implements LoginService {
                 user.getEmail(),
                 user.getActive(),
                 user.getCreatedAt(),
-                user.getUpdatedAt());
+                user.getUpdatedAt()
+        );
 
-        // 6. Return login response
+        // 7. Return login response
         return new LoginResponseDTO(
                 token,
                 "Bearer",
                 jwtService.getExpirationMs() / 1000,
-                userResponse);
+                userResponse
+        );
     }
 }

@@ -1,6 +1,7 @@
 
 package com.enterprise.rag.security;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -21,57 +22,72 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-        private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final RateLimitFilter rateLimitFilter;
 
-        @Bean
-        public SecurityFilterChain securityFilterChain(HttpSecurity http)
-                        throws Exception {
+    // Prevent Spring Boot from registering RateLimitFilter twice.
+    @Bean
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration() {
 
-                http
-                                // CORS configuration
-                                .cors(Customizer.withDefaults())
+        FilterRegistrationBean<RateLimitFilter> registration =
+                new FilterRegistrationBean<>(rateLimitFilter);
 
-                                // Disable CSRF for stateless REST APIs
-                                .csrf(csrf -> csrf.disable())
+        registration.setEnabled(false);
 
-                                // JWT-based authentication: no HTTP sessions
-                                .sessionManagement(session -> session
-                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        return registration;
+    }
 
-                                // Handle authentication and authorization errors
-                                .exceptionHandling(exception -> exception
-                                                .authenticationEntryPoint(
-                                                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
-                                                .accessDeniedHandler((request, response, accessDeniedException) -> {
-                                                        response.setStatus(HttpStatus.FORBIDDEN.value());
-                                                        response.setContentType("application/json");
-                                                        response.setCharacterEncoding("UTF-8");
-                                                        response.getWriter().write(
-                                                                        "{\"message\":\"You do not have permission to access this resource\"}");
-                                                }))
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http)
+            throws Exception {
 
-                                // API authorization rules
-                                .authorizeHttpRequests(auth -> auth
+        http
+                // CORS configuration
+                .cors(Customizer.withDefaults())
 
-                                                // Public endpoints
-                                                .requestMatchers(
-                                                                "/actuator/health",
-                                                                "/error",
-                                                                "/api/users/register",
-                                                                "/api/auth/login")
-                                                .permitAll()
+                // Disable CSRF for stateless REST APIs
+                .csrf(csrf -> csrf.disable())
 
-                                                // ADMIN-only user management endpoints
-                                                .requestMatchers("/api/users/**").hasRole("ADMIN")
+                // JWT-based authentication
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                                                // All remaining endpoints require authentication
-                                                .anyRequest().authenticated())
+                // Handle authentication and authorization errors
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(
+                                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType("application/json");
+                            response.setCharacterEncoding("UTF-8");
+                            response.getWriter().write(
+                                    "{\"message\":\"You do not have permission to access this resource\"}");
+                        }))
 
-                                // Register JWT authentication filter
-                                .addFilterBefore(
-                                                jwtAuthenticationFilter,
-                                                UsernamePasswordAuthenticationFilter.class);
+                // API authorization rules
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(
+                                "/actuator/health",
+                                "/error",
+                                "/api/users/register",
+                                "/api/auth/login")
+                        .permitAll()
 
-                return http.build();
-        }
+                        .requestMatchers("/api/users/**")
+                        .hasRole("ADMIN")
+
+                        .anyRequest().authenticated())
+
+                // Register JWT filter first.
+                .addFilterBefore(
+                        jwtAuthenticationFilter,
+                        UsernamePasswordAuthenticationFilter.class)
+
+                // Register rate limiter before JWT filter.
+                .addFilterBefore(
+                        rateLimitFilter,
+                        UsernamePasswordAuthenticationFilter.class);
+
+        return http.build();
+    }
 }
