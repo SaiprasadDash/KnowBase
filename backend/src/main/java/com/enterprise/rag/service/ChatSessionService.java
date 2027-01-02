@@ -140,6 +140,15 @@ public class ChatSessionService {
                 );
     }
 
+    public void deleteSession(UUID sessionId) {
+
+        User user = getAuthenticatedUser();
+
+        ChatSession session = findOwnedSession(sessionId, user);
+
+        chatSessionRepository.delete(session);
+    }
+
     // Convert entity into response DTO
     private ChatSessionResponseDTO mapToResponse(
             ChatSession session) {

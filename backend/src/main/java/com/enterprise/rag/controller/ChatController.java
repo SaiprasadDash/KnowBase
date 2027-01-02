@@ -17,7 +17,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.HashMap;
 
 @RestController
 @RequestMapping("/api/chats")
@@ -86,5 +88,17 @@ public class ChatController {
         return ResponseEntity.ok(
                 chatMessageService.getMessages(sessionId)
         );
+    }
+
+    @DeleteMapping("/{sessionId}")
+    public ResponseEntity<Map<String, String>> deleteSession(
+            @PathVariable UUID sessionId) {
+
+        chatSessionService.deleteSession(sessionId);
+
+        Map<String, String> response = new HashMap<>();
+        response.put("message", "Chat session deleted successfully");
+
+        return ResponseEntity.ok(response);
     }
 }
